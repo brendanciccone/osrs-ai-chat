@@ -1,0 +1,31 @@
+# Dependabot version updates. Grouped minor and patch updates merge
+# themselves through .github/workflows/dependabot-auto-merge.yml; everything
+# else waits for the owner.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: America/New_York
+    # New dependency versions must be at least 7 days old.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    ignore:
+      # The Gradle wrapper stays where it is.
+      - dependency-name: "gradle-wrapper"
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: America/New_York
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
