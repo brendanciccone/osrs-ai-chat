@@ -1,7 +1,8 @@
 # Developing AI Chat
 
-Building needs a JDK 11 to 23 (17 or 21 recommended): the Gradle 8.10 wrapper, the same as RuneLite's plugin
-template, doesn't run on newer ones.
+Building needs a JDK 11 to 24 (17 or 21 recommended): the Gradle 8.14.5 wrapper doesn't run on newer ones. RuneLite's
+plugin template is on Gradle 8.10; this repo is ahead of it for two Gradle security fixes (GHSA-mqwm-5m85-gmcv and
+GHSA-w78c-w6vf-rw82).
 
 ```bash
 ./gradlew build   # compile and test (Windows: gradlew.bat build)
