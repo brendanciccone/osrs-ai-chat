@@ -143,7 +143,7 @@ final class LookupTools implements ChatApi.ToolRunner
 		return specs;
 	}
 
-	private static JsonObject property(String type, String description)
+	static JsonObject property(String type, String description)
 	{
 		JsonObject p = new JsonObject();
 		p.addProperty("type", type);
@@ -663,7 +663,7 @@ final class LookupTools implements ChatApi.ToolRunner
 	 * A whole number the model gave (2, 2.0 or "2"), {@code absent} when it gave none (or a blank), and
 	 * {@link #NOT_A_NUMBER} when it isn't one.
 	 */
-	private static long whole(JsonObject input, String key, long absent)
+	static long whole(JsonObject input, String key, long absent)
 	{
 		JsonElement e = input == null ? null : input.get(key);
 		if (e == null || e.isJsonNull() || (e.isJsonPrimitive() && e.getAsString().trim().isEmpty()))

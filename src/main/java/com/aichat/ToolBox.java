@@ -10,9 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * The tools that go with one request, and the runner that answers the model's calls to them: the look-ups first
- * (wiki_search and wiki_page with "Wiki look-ups", ge_price always), then the game-data tools the sharing settings allow
- * (get_equipment, get_inventory, get_bank, get_slayer_task, get_achievement_diaries). Always in that order: the tools
- * are part of the prompt the provider caches, and changing them sends earlier replies as plain text.
+ * (wiki_search and wiki_page with "Wiki look-ups", ge_price always), xp_calculator (always), then the game-data tools
+ * the sharing settings allow (get_equipment, get_inventory, get_bank, get_ge_offers, get_slayer_task,
+ * get_achievement_diaries). Always in that order: the tools are part of the prompt the provider caches, and changing them sends earlier replies as plain text.
  */
 @Slf4j
 final class ToolBox implements ChatApi.ToolRunner
@@ -76,6 +76,7 @@ final class ToolBox implements ChatApi.ToolRunner
 	List<ChatApi.ToolSpec> specs()
 	{
 		List<ChatApi.ToolSpec> specs = new ArrayList<>(lookups.specs());
+		specs.add(XpCalculator.spec());
 		specs.addAll(gameData.specs());
 		return specs;
 	}
@@ -103,6 +104,10 @@ final class ToolBox implements ChatApi.ToolRunner
 		if (LookupTools.handles(name))
 		{
 			lookups.run(name, input, done);
+		}
+		else if (XpCalculator.XP_CALCULATOR.equals(name))
+		{
+			done.accept(XpCalculator.run(input));
 		}
 		else if (GameDataTools.handles(name))
 		{

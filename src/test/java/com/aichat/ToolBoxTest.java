@@ -93,6 +93,12 @@ public class ToolBoxTest
 		}
 
 		@Override
+		public List<GameData.Offer> offers()
+		{
+			return Collections.emptyList();
+		}
+
+		@Override
 		public GameData.SlayerTask slayerTask()
 		{
 			return new GameData.SlayerTask(null, 0, 0, null, 0, 0);
@@ -127,13 +133,13 @@ public class ToolBoxTest
 	@Test
 	public void theToolsComeInOneOrder()
 	{
-		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price", "get_equipment", "get_inventory", "get_bank",
-			"get_slayer_task", "get_achievement_diaries"), names(tools(true, true, true).specs()));
-		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price"), names(tools(true, false, false).specs()));
-		assertEquals(Arrays.asList("ge_price", "get_slayer_task", "get_achievement_diaries"),
+		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price", "xp_calculator", "get_equipment", "get_inventory",
+			"get_bank", "get_ge_offers", "get_slayer_task", "get_achievement_diaries"), names(tools(true, true, true).specs()));
+		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price", "xp_calculator"), names(tools(true, false, false).specs()));
+		assertEquals(Arrays.asList("ge_price", "xp_calculator", "get_slayer_task", "get_achievement_diaries"),
 			names(tools(false, false, true).specs()));
-		// GE prices need nothing from the player and send nothing anywhere: always there.
-		assertEquals(Collections.singletonList("ge_price"), names(tools(false, false, false).specs()));
+		// GE prices and XP sums need nothing from the player and send nothing anywhere: always there.
+		assertEquals(Arrays.asList("ge_price", "xp_calculator"), names(tools(false, false, false).specs()));
 	}
 
 	@Test
@@ -176,11 +182,18 @@ public class ToolBoxTest
 		assertFalse(worn.error);
 		assertTrue(worn.content, worn.content.contains("Abyssal whip"));
 
+		// A sum, not a look-up: nothing to list over the reply.
+		JsonObject xp = new JsonObject();
+		xp.addProperty("start_level", 1);
+		xp.addProperty("target_level", 99);
+		ChatApi.ToolResult sum = call(box, "xp_calculator", xp);
+		assertTrue(sum.content, sum.content.contains("13,034,431 XP needed"));
+
 		ChatApi.ToolResult unknown = call(box, "get_bank_pin", new JsonObject());
 		assertTrue(unknown.error);
 		assertEquals("There's no tool called get_bank_pin.", unknown.content);
 
-		assertEquals(3, started.get());
+		assertEquals(4, started.get());
 		assertEquals(Arrays.asList("Checked the GE price of Abyssal whip", "Shared your equipment"), activity);
 		// As the panel sums them up: what was shared first, then the look-up.
 		assertEquals("Shared your equipment · Looked up Abyssal whip (GE price)",

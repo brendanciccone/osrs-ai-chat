@@ -15,8 +15,8 @@ import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * The tools that read the player's own account, offered only with the settings that share it: equipment, inventory
- * and bank with "Share items and gear", Slayer task and achievement diaries with "Share character details". Made for one
+ * The tools that read the player's own account, offered only with the settings that share it: equipment, inventory,
+ * bank and Grand Exchange offers with "Share items and gear", Slayer task and achievement diaries with "Share character details". Made for one
  * reply: every call reads the game on the client thread, writes the answer up off it, and ends with one line for the
  * panel saying what was shared ("Shared your equipment"), told to {@code activity} just before the result goes back.
  */
@@ -26,6 +26,7 @@ final class GameDataTools implements ChatApi.ToolRunner
 	static final String GET_EQUIPMENT = "get_equipment";
 	static final String GET_INVENTORY = "get_inventory";
 	static final String GET_BANK = "get_bank";
+	static final String GET_GE_OFFERS = "get_ge_offers";
 	static final String GET_SLAYER_TASK = "get_slayer_task";
 	static final String GET_ACHIEVEMENT_DIARIES = "get_achievement_diaries";
 
@@ -63,6 +64,9 @@ final class GameDataTools implements ChatApi.ToolRunner
 		 * AI requests was last turned on.
 		 */
 		GameData.Bank bank();
+
+		/** The Grand Exchange slots with an offer in them, finished ones not cleared yet included. */
+		List<GameData.Offer> offers();
 
 		GameData.SlayerTask slayerTask();
 
@@ -103,7 +107,7 @@ final class GameDataTools implements ChatApi.ToolRunner
 	static boolean handles(String name)
 	{
 		return GET_EQUIPMENT.equals(name) || GET_INVENTORY.equals(name) || GET_BANK.equals(name)
-			|| GET_SLAYER_TASK.equals(name) || GET_ACHIEVEMENT_DIARIES.equals(name);
+			|| GET_GE_OFFERS.equals(name) || GET_SLAYER_TASK.equals(name) || GET_ACHIEVEMENT_DIARIES.equals(name);
 	}
 
 	/**
@@ -129,6 +133,10 @@ final class GameDataTools implements ChatApi.ToolRunner
 				"The player's bank as it was the last time they had it open: items and amounts with Grand Exchange "
 					+ "prices, placeholders left out. Unknown until they open their bank.",
 				schema(bank)));
+			specs.add(new ChatApi.ToolSpec(GET_GE_OFFERS,
+				"The player's own Grand Exchange offers right now: buying or selling, the item, how many so far, the price "
+					+ "offered, and RuneLite's current price to compare it with.",
+				schema(new JsonObject())));
 		}
 		if (shareCharacter.getAsBoolean())
 		{
@@ -151,7 +159,8 @@ final class GameDataTools implements ChatApi.ToolRunner
 		return p;
 	}
 
-	private static JsonObject schema(JsonObject properties)
+	/** No property is required. */
+	static JsonObject schema(JsonObject properties)
 	{
 		JsonObject s = new JsonObject();
 		s.addProperty("type", "object");
@@ -178,6 +187,11 @@ final class GameDataTools implements ChatApi.ToolRunner
 				String search = search(input);
 				long now = System.currentTimeMillis();
 				readItems(report, "bank", game::bank, bank -> bankOutcome(bank, search, now));
+			}
+			else if (GET_GE_OFFERS.equals(name))
+			{
+				readItems(report, "Grand Exchange offers", game::offers,
+					offers -> shared("Grand Exchange offers", GameData.offersText(offers)));
 			}
 			else if (GET_SLAYER_TASK.equals(name))
 			{
@@ -247,7 +261,7 @@ final class GameDataTools implements ChatApi.ToolRunner
 		return new Outcome(line, ChatApi.ToolResult.ok(GameData.bankText(bank, search, now)));
 	}
 
-	/** Equipment, inventory and bank: only with "Share items and gear". */
+	/** Equipment, inventory, bank and Grand Exchange offers: only with "Share items and gear". */
 	private <T> void readItems(Report report, String what, Supplier<T> read, Function<T, Outcome> write)
 	{
 		if (!shareItems.getAsBoolean())

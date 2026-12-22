@@ -213,6 +213,12 @@ public class RequestRunnerTest
 		}
 
 		@Override
+		public List<GameData.Offer> offers()
+		{
+			return Collections.emptyList();
+		}
+
+		@Override
 		public GameData.SlayerTask slayerTask()
 		{
 			return null;
@@ -405,7 +411,7 @@ public class RequestRunnerTest
 		runEdt();
 		host.characterRead.accept(null);
 		runEdt();
-		assertEquals(Arrays.asList("ge_price", "get_equipment", "get_inventory", "get_bank", "get_slayer_task",
+		assertEquals(Arrays.asList("ge_price", "xp_calculator", "get_equipment", "get_inventory", "get_bank", "get_ge_offers", "get_slayer_task",
 			"get_achievement_diaries"), toolNames());
 		assertNotNull(api.last().toolRunner);
 
@@ -413,7 +419,7 @@ public class RequestRunnerTest
 		runEdt();
 		runner.send(chat, "What drops a whip?", setup(false, false, true));
 		runEdt();
-		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price"), toolNames());
+		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price", "xp_calculator"), toolNames());
 	}
 
 	private List<String> toolNames()
@@ -644,6 +650,28 @@ public class RequestRunnerTest
 		runEdt();
 		assertEquals(1, chat.messages.size());
 		assertTrue(host.ended.isEmpty());
+	}
+
+	@Test
+	public void repliesErrorsAndSummariesKeepTheirTokens()
+	{
+		history(20);
+		send("Q21");
+		api.listener().onReply(reply("The player is training Agility.", 5000, 100));
+		runEdt();
+		api.listener().onReply(reply("Train at Seers' Village.", 1204, 352));
+		runEdt();
+		int last = chat.messages.size() - 1;
+		assertEquals(1204, chat.messages.get(last).usage.input);
+		assertNull("the question itself", chat.messages.get(last - 1).usage);
+		assertEquals("the summary's note", 5000, chat.messages.get(last - 2).usage.input);
+
+		send("Q22");
+		ChatApi.Failure failure = new ChatApi.Failure("Anthropic is busy.");
+		failure.usage.output = 300;
+		api.listener().onError(failure);
+		runEdt();
+		assertEquals(300, chat.messages.get(chat.messages.size() - 1).usage.output);
 	}
 
 	@Test

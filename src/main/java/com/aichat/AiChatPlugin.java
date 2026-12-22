@@ -22,6 +22,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.client.Notifier;
@@ -75,11 +76,11 @@ public class AiChatPlugin extends Plugin
 		+ "columns of short cells; wider ones are shown as cards), and a short heading can break up a long guide. "
 		+ "Questions about the game are about Old School RuneScape, not RuneScape 3. Game details such as drop rates, "
 		+ "requirements and prices change, so check them with your tools when you have them (wiki_search and wiki_page "
-		+ "read the OSRS Wiki, ge_price gives Grand Exchange prices from RuneLite) rather than relying on memory. When "
-		+ "you used a Wiki page, link it, as https://oldschool.runescape.wiki/w/Page_name. Without the tools, say when "
-		+ "you're unsure and suggest the OSRS Wiki. Tools that read the player's equipment, inventory, bank, Slayer task "
-		+ "or achievement diaries are only offered when the player has chosen to share those; if you have other tools "
-		+ "but not the one you'd need, say which setting would allow it (\"Share items and gear\" or \"Share "
+		+ "read the OSRS Wiki, ge_price gives Grand Exchange prices from RuneLite) rather than relying on memory, and use "
+		+ "xp_calculator for sums with XP and levels. When you used a Wiki page, link it, as https://oldschool.runescape.wiki/w/Page_name. Without the tools, say when "
+		+ "you're unsure and suggest the OSRS Wiki. Tools that read the player's equipment, inventory, bank, Grand Exchange "
+		+ "offers, Slayer task or achievement diaries are only offered when the player has chosen to share those; if you have "
+		+ "other tools but not the one you'd need, say which setting would allow it (\"Share items and gear\" or \"Share "
 		+ "character details\"). You can't see or control the game otherwise. If the player has chosen to share their character, "
 		+ "their message starts with a [Character: ...] note with details from the game.";
 
@@ -328,6 +329,11 @@ public class AiChatPlugin extends Plugin
 		return config.aiRequests() && config.shareItems();
 	}
 
+	private boolean canShareCharacter()
+	{
+		return config.aiRequests() && config.sendCharacter();
+	}
+
 	/** The bank as last seen isn't kept where it can't be shared. Also checked when AI Chat is turned on. */
 	private void forgetBankUnlessShared()
 	{
@@ -488,6 +494,29 @@ public class AiChatPlugin extends Plugin
 			return t.substring(PREFIX.length()).trim();
 		}
 		return null;
+	}
+
+	/** Client thread. "Ask AI" on what was right-clicked: not while AI requests are off, when there's no one to ask. */
+	@Subscribe
+	public void onMenuOpened(MenuOpened e)
+	{
+		if (config.aiRequests() && config.askMenu())
+		{
+			AskMenu.addTo(client.getMenu(), this::askAbout);
+		}
+	}
+
+	/** Any thread. Opens the panel with a question about {@code name} in the input box: the player sends it. */
+	private void askAbout(String name)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (panel != null)
+			{
+				clientToolbar.openPanel(navButton);
+				panel.askAbout(name);
+			}
+		});
 	}
 
 	private void openAskPrompt()
@@ -681,6 +710,38 @@ public class AiChatPlugin extends Plugin
 		panel.refreshAll();
 	}
 
+	/** A starter with the player's own Slayer task or quests in it, only with "Share character details". */
+	private void personalise(EmptyChat.Starter starter, Consumer<String> done)
+	{
+		if (starter.detail == null || !canShareCharacter())
+		{
+			return;
+		}
+		// invokeLater: reading quest states runs a game script, which can't happen inside another one.
+		clientThread.invokeLater(() ->
+		{
+			String text = null;
+			try
+			{
+				if (client.getGameState() == GameState.LOGGED_IN)
+				{
+					text = starter.detail == EmptyChat.Detail.SLAYER_TASK ? EmptyChat.slayerText(gameData.slayerTask())
+						: EmptyChat.questText(CharacterInfo.questsInProgress(client));
+				}
+			}
+			catch (RuntimeException e)
+			{
+				// The plain starter is in the box already.
+				log.debug("couldn't fill in a starter", e);
+			}
+			if (text != null)
+			{
+				String filled = text;
+				SwingUtilities.invokeLater(() -> done.accept(filled));
+			}
+		});
+	}
+
 	/** What {@link AiChatPanel} needs from the plugin. On the EDT. */
 	private final class Panel implements AiChatPanel.Host
 	{
@@ -812,6 +873,12 @@ public class AiChatPlugin extends Plugin
 		{
 			AiChatPlugin.this.chooseModel(model);
 		}
+
+		@Override
+		public void personalise(EmptyChat.Starter starter, Consumer<String> done)
+		{
+			AiChatPlugin.this.personalise(starter, done);
+		}
 	}
 
 	/** What {@link RequestRunner} needs from the plugin. Everything but the tools' callbacks runs on the EDT. */
@@ -826,7 +893,7 @@ public class AiChatPlugin extends Plugin
 		@Override
 		public boolean shareCharacter()
 		{
-			return config.aiRequests() && config.sendCharacter();
+			return canShareCharacter();
 		}
 
 		@Override

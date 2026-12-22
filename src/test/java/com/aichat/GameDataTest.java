@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.EquipmentInventorySlot;
+import net.runelite.api.GrandExchangeOfferState;
 import net.runelite.api.Item;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarbitID;
@@ -291,5 +292,19 @@ public class GameDataTest
 		String unknown = CharacterInfo.format("Zezima", CharacterInfo.accountType(9), 126, 2277, Collections.emptyList(),
 			0, Collections.emptyList(), Collections.emptyList());
 		assertTrue(unknown, unknown.startsWith("[Character: Zezima, combat level 126,"));
+	}
+
+	@Test
+	public void offersSayHowFarTheyAreAndThePriceNow()
+	{
+		assertEquals("The player has no Grand Exchange offers right now.", GameData.offersText(Collections.emptyList()));
+		assertEquals("The player's Grand Exchange offers, with current prices from RuneLite:"
+			+ "\n- Buying Abyssal whip: 3 of 10 so far, offering 1,400,000 gp each (current price 1,402,330 gp)"
+			+ "\n- Selling Shark: 5,000 of 5,000, finished, asking 900 gp each (current price 1,000 gp)"
+			+ "\n- Buying Odd item: 0 of 1, cancelled, offering 5 gp each",
+			GameData.offersText(Arrays.asList(
+				new GameData.Offer(GrandExchangeOfferState.BUYING, "Abyssal whip", 3, 10, 1_400_000, 1_402_330),
+				new GameData.Offer(GrandExchangeOfferState.SOLD, "Shark", 5000, 5000, 900, 1000),
+				new GameData.Offer(GrandExchangeOfferState.CANCELLED_BUY, "Odd item", 0, 1, 5, 0))));
 	}
 }

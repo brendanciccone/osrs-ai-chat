@@ -276,8 +276,8 @@ public interface AiChatConfig extends Config
 	@ConfigItem(
 		keyName = "shareItems",
 		name = "Share items and gear",
-		description = "Let the assistant look at your equipment, inventory and bank (as it was when you last had it open) when a question needs them. Each look is listed with the reply. Off by default.",
-		warning = "This feature submits your IP address and the items you wear, carry and keep in your bank, with their prices, to the AI provider you choose when the assistant looks at them: a 3rd-party server not controlled or verified by RuneLite developers.",
+		description = "Let the assistant look at your equipment, inventory, bank (as it was when you last had it open) and Grand Exchange offers when a question needs them. Each look is listed with the reply. Off by default.",
+		warning = "This feature submits your IP address and the items you wear, carry, keep in your bank and have on offer on the Grand Exchange, with their prices, to the AI provider you choose when the assistant looks at them: a 3rd-party server not controlled or verified by RuneLite developers.",
 		section = PRIVACY,
 		position = 1
 	)
@@ -347,5 +347,17 @@ public interface AiChatConfig extends Config
 	default Keybind askHotkey()
 	{
 		return Keybind.NOT_SET;
+	}
+
+	@ConfigItem(
+		keyName = "askMenu",
+		name = "Ask AI in right-click menus",
+		description = "Adds \"Ask AI\" when you right-click an item, NPC, object or quest. It puts a question in the AI Chat panel for you to change and send; it never sends anything itself.",
+		section = GAME_CHAT,
+		position = 4
+	)
+	default boolean askMenu()
+	{
+		return true;
 	}
 }

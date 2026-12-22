@@ -334,7 +334,7 @@ final class RequestRunner
 		boolean whole = reply != null && reply.text != null && !reply.text.trim().isEmpty() && !reply.cutShort;
 		if (whole)
 		{
-			ConversationBuilder.applySummary(chat, old, reply.text, out.message);
+			ConversationBuilder.applySummary(chat, old, reply.text, out.message).usage = reply.usage;
 		}
 		else
 		{
@@ -587,6 +587,7 @@ final class RequestRunner
 			m = new Chat.Message(Chat.Role.ERROR, failure.message);
 		}
 		m.activity = activity;
+		m.usage = reply != null ? reply.usage : failure.usage;
 		chat.messages.add(m);
 		host.ended(chat, m);
 		host.changed(chat);

@@ -92,6 +92,21 @@ public class PanelTextTest
 	}
 
 	@Test
+	public void aRepliesTooltipEndsWithItsTokens()
+	{
+		Chat.Message reply = new Chat.Message(Chat.Role.ASSISTANT, "a");
+		reply.usage = new ChatApi.Usage();
+		assertNull("the service didn't say", PanelText.tokens(reply.usage));
+		assertFalse(PanelText.tooltip(reply).contains("tokens"));
+		reply.usage.input = 1200;
+		reply.usage.output = 352;
+		assertEquals("1,200 tokens in, 352 out", PanelText.tokens(reply.usage));
+		reply.usage.cacheRead = 3410;
+		reply.usage.cacheWrite = 4;
+		assertTrue(PanelText.tooltip(reply).endsWith(" · 4,614 tokens in (3,410 from cache), 352 out"));
+	}
+
+	@Test
 	public void aSummarysNoteIsOneLineWithTheSummaryAClickAway()
 	{
 		Chat chat = new Chat("x");

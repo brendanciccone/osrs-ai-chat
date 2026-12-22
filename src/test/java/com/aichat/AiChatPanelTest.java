@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.Action;
 import javax.swing.JComponent;
 import javax.swing.JMenuItem;
@@ -61,6 +62,8 @@ public class AiChatPanelTest
 		int stops;
 		int refreshes;
 		boolean accept = true;
+		/** What a starter is filled in with, or null. */
+		String personal;
 
 		FakeHost()
 		{
@@ -187,6 +190,15 @@ public class AiChatPanelTest
 		public void chooseModel(String model)
 		{
 			chosen.add(model);
+		}
+
+		@Override
+		public void personalise(EmptyChat.Starter starter, Consumer<String> done)
+		{
+			if (personal != null)
+			{
+				done.accept(personal);
+			}
 		}
 	}
 
@@ -835,6 +847,56 @@ public class AiChatPanelTest
 			add(Chat.Role.USER, "q");
 			panel.refreshAll();
 			assertFalse(panel.showsEmpty());
+		});
+	}
+
+	@Test
+	public void startersTakeThePlayersOwnTaskUnlessTheyveTypedMeanwhile() throws Throwable
+	{
+		onEdt(() ->
+		{
+			AiChatPanel panel = new AiChatPanel(host);
+			host.personal = "Help me plan my Slayer task: Hellhounds, 87 left";
+			panel.empty.chips.get(2).doClick();
+			assertEquals(host.personal, panel.composer.input.getText());
+			assertEquals(host.personal.length(), panel.composer.input.getCaretPosition());
+			// The game answered after the player went on typing: theirs stays.
+			panel.composer.input.setText("Help me plan my Slayer task: dust devils");
+			panel.composer.refill(EmptyChat.STARTERS.get(2).text, host.personal);
+			assertEquals("Help me plan my Slayer task: dust devils", panel.composer.input.getText());
+			assertTrue(host.sent.isEmpty());
+		});
+	}
+
+	@Test
+	public void startersNameTheTaskAndTheQuests()
+	{
+		assertEquals("Help me plan my Slayer task: Hellhounds, 87 left",
+			EmptyChat.slayerText(new GameData.SlayerTask("Hellhounds", 87, 150, null, 0, 0)));
+		assertEquals("Help me plan my Slayer task: Hellhounds, 87 left, in Taverley Dungeon",
+			EmptyChat.slayerText(new GameData.SlayerTask("Hellhounds", 87, 150, "Taverley Dungeon", 0, 0)));
+		assertNull(EmptyChat.slayerText(new GameData.SlayerTask(null, 0, 0, null, 0, 0)));
+		assertNull(EmptyChat.questText(Collections.emptyList()));
+		assertEquals("Help me with the quest Dragon Slayer II", EmptyChat.questText(Arrays.asList("Dragon Slayer II")));
+		assertEquals("Help me with one of my quests: A, B or C", EmptyChat.questText(Arrays.asList("A", "B", "C")));
+		assertNull("too many to name", EmptyChat.questText(Arrays.asList("A", "B", "C", "D")));
+	}
+
+	@Test
+	public void askAiKeepsWhatThePlayerTyped() throws Throwable
+	{
+		onEdt(() ->
+		{
+			AiChatPanel panel = new AiChatPanel(host);
+			panel.askAbout("Abyssal whip");
+			assertEquals("Tell me about Abyssal whip", panel.composer.input.getText());
+			// Untouched: the next thing takes its place.
+			panel.askAbout("Goblin");
+			assertEquals("Tell me about Goblin", panel.composer.input.getText());
+			panel.composer.input.setText("Is it worth upgrading from");
+			panel.askAbout("Abyssal whip");
+			assertEquals("Is it worth upgrading from Abyssal whip", panel.composer.input.getText());
+			assertTrue("never sent", host.sent.isEmpty());
 		});
 	}
 

@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
@@ -107,6 +108,12 @@ class AiChatPanel extends PluginPanel
 		void testConnection();
 
 		void chooseModel(String model);
+
+		/**
+		 * Reads what {@code starter} can fill in of the player's own, if they share it, and hands {@code done} the starter's
+		 * text with it, later. Never called when there's nothing to fill in.
+		 */
+		void personalise(EmptyChat.Starter starter, Consumer<String> done);
 	}
 
 	private final Host host;
@@ -229,7 +236,11 @@ class AiChatPanel extends PluginPanel
 		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "ai-chat-stop");
 		getActionMap().put("ai-chat-stop", composer.escape);
 		// A starter only fills the input box: the player sends it.
-		empty = new EmptyChat(composer::fill);
+		empty = new EmptyChat(starter ->
+		{
+			composer.fill(starter.text);
+			host.personalise(starter, text -> composer.refill(starter.text, text));
+		});
 
 		setLayout(new BorderLayout(0, 8));
 		setBorder(new EmptyBorder(6, 8, 8, 8));
@@ -644,6 +655,12 @@ class AiChatPanel extends PluginPanel
 	void focusInput()
 	{
 		composer.input.requestFocusInWindow();
+	}
+
+	/** "Ask AI" on something in the game: goes in the input box, never sent. */
+	void askAbout(String name)
+	{
+		composer.askAbout(name);
 	}
 
 	/** Put a message that couldn't be sent back in the input box, after anything already there. */

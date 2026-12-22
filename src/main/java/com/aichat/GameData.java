@@ -9,6 +9,8 @@ import java.util.function.IntUnaryOperator;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.GameState;
+import net.runelite.api.GrandExchangeOffer;
+import net.runelite.api.GrandExchangeOfferState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
@@ -21,8 +23,8 @@ import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.game.ItemManager;
 
 /**
- * The player's own account, for the game-data tools: what they wear and carry, their bank as last seen, their Slayer
- * task and their achievement diaries. Only ever their own: nothing about where they are, what's around them, or other
+ * The player's own account, for the game-data tools: what they wear and carry, their bank as last seen, their Grand
+ * Exchange offers, their Slayer task and their achievement diaries. Only ever their own: nothing about where they are, what's around them, or other
  * players. Reading happens on the client thread, where the game's data lives, and gives plain values; writing those
  * up for the model is separate (static, any thread), so it can be tested without a game.
  */
@@ -129,6 +131,30 @@ final class GameData implements GameDataTools.Game
 		{
 			this.lines = lines;
 			this.seenAt = seenAt;
+		}
+	}
+
+	/** One Grand Exchange slot with an offer in it. */
+	static final class Offer
+	{
+		final GrandExchangeOfferState state;
+		final String item;
+		/** How many have been bought or sold so far, of how many. */
+		final int done;
+		final int total;
+		/** What the player offered for one. */
+		final long offered;
+		/** RuneLite's GE price for one, or 0 when it has none. */
+		final long price;
+
+		Offer(GrandExchangeOfferState state, String item, int done, int total, long offered, long price)
+		{
+			this.state = state;
+			this.item = item;
+			this.done = done;
+			this.total = total;
+			this.offered = offered;
+			this.price = price;
 		}
 	}
 
@@ -313,6 +339,22 @@ final class GameData implements GameDataTools.Game
 			}
 		}
 		return new Bank(lines, seen.seenAt);
+	}
+
+	@Override
+	public List<Offer> offers()
+	{
+		List<Offer> offers = new ArrayList<>();
+		GrandExchangeOffer[] slots = client.getGrandExchangeOffers();
+		for (GrandExchangeOffer o : slots == null ? new GrandExchangeOffer[0] : slots)
+		{
+			if (o != null && o.getItemId() > 0 && o.getState() != GrandExchangeOfferState.EMPTY)
+			{
+				offers.add(new Offer(o.getState(), itemManager.getItemComposition(o.getItemId()).getMembersName(),
+					o.getQuantitySold(), o.getTotalQuantity(), o.getPrice(), itemManager.getItemPrice(o.getItemId())));
+			}
+		}
+		return offers;
 	}
 
 	/** The same reads as the core Slayer plugin: the task is in varps, its name in the game's database tables. */
@@ -517,6 +559,44 @@ final class GameData implements GameDataTools.Game
 		appendItems(out, matching, BANK_LINES);
 		appendTotal(out, matching, "Total value of these");
 		return out.toString();
+	}
+
+	/** "- Buying Abyssal whip: 3 of 10 so far, offering 1,400,000 gp each (current price 1,402,330 gp)". */
+	static String offersText(List<Offer> offers)
+	{
+		if (offers.isEmpty())
+		{
+			return "The player has no Grand Exchange offers right now.";
+		}
+		StringBuilder out = new StringBuilder("The player's Grand Exchange offers, with current prices from RuneLite:");
+		for (Offer o : offers)
+		{
+			boolean buying = o.state == GrandExchangeOfferState.BUYING || o.state == GrandExchangeOfferState.BOUGHT
+				|| o.state == GrandExchangeOfferState.CANCELLED_BUY;
+			out.append("\n- ").append(buying ? "Buying " : "Selling ").append(o.item).append(": ")
+				.append(number(o.done)).append(" of ").append(number(o.total)).append(offerProgress(o.state))
+				.append(", ").append(buying ? "offering " : "asking ").append(gp(o.offered)).append(" each");
+			if (o.price > 0)
+			{
+				out.append(" (current price ").append(gp(o.price)).append(')');
+			}
+		}
+		return out.toString();
+	}
+
+	private static String offerProgress(GrandExchangeOfferState state)
+	{
+		switch (state)
+		{
+			case BOUGHT:
+			case SOLD:
+				return ", finished";
+			case CANCELLED_BUY:
+			case CANCELLED_SELL:
+				return ", cancelled";
+			default:
+				return " so far";
+		}
 	}
 
 	static String slayerText(SlayerTask task)

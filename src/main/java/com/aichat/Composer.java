@@ -106,6 +106,8 @@ final class Composer extends JPanel
 	private final Actions actions;
 	/** There's a chat to write in. */
 	private boolean usable = true;
+	/** The latest question {@link #askAbout} wrote: untouched, the next one takes its place. */
+	private String asked;
 	/** The input box's height for the text as it last was, to tell when typing makes it grow or shrink. */
 	private int shownHeight = -1;
 	/** The box's height is checked once the change being made now is in: no need to ask again until then. */
@@ -351,6 +353,33 @@ final class Composer extends JPanel
 		input.setText(text);
 		input.setCaretPosition(input.getDocument().getLength());
 		input.requestFocusInWindow();
+	}
+
+	/** {@code better} in place of {@code text}, if that's still just what the box holds. */
+	void refill(String text, String better)
+	{
+		if (input.getText().equals(text))
+		{
+			fill(better);
+		}
+	}
+
+	/**
+	 * "Ask AI" on something in the game: a question about it, ready to change and send, or just its name after what the
+	 * player has already typed.
+	 */
+	void askAbout(String name)
+	{
+		String typed = input.getText();
+		if (typed.trim().isEmpty() || typed.equals(asked))
+		{
+			asked = "Tell me about " + name;
+			fill(asked);
+		}
+		else
+		{
+			fill(typed + (Character.isWhitespace(typed.charAt(typed.length() - 1)) ? "" : " ") + name);
+		}
 	}
 
 	/** Shows another chat's draft in the box (empty for none), with the caret at its end. Leaves the focus where it is. */

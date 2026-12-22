@@ -28,9 +28,13 @@ look things up on the OSRS Wiki while it answers. Uses your own API key. Free an
   such as OpenRouter, Groq, or a free model running on your own computer with Ollama or LM Studio
 - **Pick a model next to Send**, from the ones your key can use (or type any name), and check your setup with
   **Test connection** in the **⋯** menu
+- **Ask AI** when you right-click an item, NPC, object or quest: it opens the panel with a question about it, for you to
+  change and send
+- XP sums (how much to a level, and how many actions that takes) are worked out by a calculator rather than guessed
+- Point at a reply to see when it was written and the tokens it used
 - Optional, off by default: share your character (name, account type, levels and quests, and your Slayer task and
-  achievement diaries when a question needs them), and your equipment, inventory and bank, for answers that fit your
-  account
+  achievement diaries when a question needs them), and your equipment, inventory, bank and Grand Exchange offers, for
+  answers that fit your account. The Slayer and quest starters of a new chat then fill in your own
 - A busy provider is asked again automatically; a question that failed or was stopped can be sent again with
   **Retry**, and what was shown of its reply stays for you to read
 - Long chats are summarised instead of cut short (see [Long chats](#long-chats))
@@ -85,9 +89,9 @@ there's no server in between.
   you've completed, when a question needs them.
 - **Only while "Share items and gear" is on:** the assistant can look at your worn equipment, your inventory, and
   your bank as it was the last time you had it open while this setting was on (on the account you're logged in to),
-  with Grand Exchange prices, when a question needs them. AI Chat keeps that last look at your bank in memory only,
+  with Grand Exchange prices, and your current Grand Exchange offers, when a question needs them. AI Chat keeps that last look at your bank in memory only,
   and only while this setting and AI Chat itself are on.
-- Character, Slayer, diary and item look-ups only work while you're logged in.
+- Character, Slayer, diary, item and Grand Exchange offer look-ups only work while you're logged in.
 - **Sent to the OSRS Wiki while "Wiki look-ups" is on (it is by default):** the search words and page titles the
   assistant looks up, and your IP address, go to oldschool.runescape.wiki. AI Chat adds nothing about your account,
   but the assistant writes the search words itself, from your question and anything you've shared with it, such as
@@ -100,6 +104,8 @@ there's no server in between.
   nothing else, and the list is only kept in memory.
 - **Never sent:** your account or login details, where you are in the game, what's around you, and anything about
   other players.
+- **Ask AI** (the right-click option) only puts the name of what you clicked in the input box, on your computer. It's sent
+  if you press Send, like anything else you type. It's never offered on other players.
 - **Your API key** is only sent to the provider it belongs to (never over plain `http://` to another computer on the
   internet). RuneLite keeps it with your other settings, unencrypted on your computer, and on RuneLite's servers if
   you use profile sync.
@@ -151,12 +157,13 @@ pick the model in the AI Chat panel, next to Send.
 | Other (OpenAI-compatible) | Base URL / API key / Model | | The service's base URL (usually ending in `/v1`), key if it needs one, and model name |
 | | Thinking | Short (faster) | How long a reasoning model thinks first; *Model default* leaves it to the service |
 | Data & privacy | Share character details | off | Name, account type, levels and quests with your messages; Slayer task and diaries when needed (see Privacy) |
-| | Share items and gear | off | Equipment, inventory and bank (as last seen) when needed (see Privacy) |
+| | Share items and gear | off | Equipment, inventory, bank (as last seen) and Grand Exchange offers when needed (see Privacy) |
 | | Save chat history | on | Keep chats when RuneLite closes (saved on this computer) |
 | Notifications & game chat | Notify on reply | on | RuneLite notification when a reply arrives (enable *send when focused* to get it while playing) |
 | | Show replies in game chat | on | Echo replies into the chatbox |
 | | Game chat reply length | 500 | Longer replies are cut short in the chatbox; the panel has everything |
 | | Ask hotkey | none | Opens an "Ask:" prompt in the chatbox |
+| | Ask AI in right-click menus | on | Adds "Ask AI" to items, NPCs, objects and quests; it fills the input box and never sends |
 
 Claude requests use Anthropic's prompt caching: the earlier part of a chat, sent again with every message, is read
 from the cache at a fraction of the price. If Anthropic's safety filter declines a request, Anthropic retries it on

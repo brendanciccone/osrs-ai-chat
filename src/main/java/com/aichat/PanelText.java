@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -74,7 +75,7 @@ final class PanelText
 	/**
 	 * A message's tooltip: when it was sent, and for a reply who wrote it, with what the transcript no longer spells out
 	 * under each message: a question that went unanswered, a reply that didn't finish, a message the summary now
-	 * stands in for.
+	 * stands in for; then the tokens it took.
 	 */
 	static String tooltip(Chat.Message m)
 	{
@@ -97,7 +98,27 @@ final class PanelText
 		{
 			tip.append(" \u00b7 summarised: the summary further down is sent instead");
 		}
+		String tokens = tokens(m.usage);
+		if (tokens != null)
+		{
+			tip.append(" \u00b7 ").append(tokens);
+		}
 		return tip.toString();
+	}
+
+	/**
+	 * "4,614 tokens in (3,410 from cache), 352 out", or null when the service didn't say. In counts everything sent,
+	 * look-up rounds included; what came from the provider's cache is billed at a fraction of the price.
+	 */
+	static String tokens(ChatApi.Usage u)
+	{
+		long in = u == null ? 0 : u.input + u.cacheRead + u.cacheWrite;
+		if (u == null || in + u.output == 0)
+		{
+			return null;
+		}
+		return String.format(Locale.ROOT, "%,d tokens in%s, %,d out", in,
+			u.cacheRead > 0 ? String.format(Locale.ROOT, " (%,d from cache)", u.cacheRead) : "", u.output);
 	}
 
 	/** How the transcript shows a note: one line, and what's a click away from it. */
