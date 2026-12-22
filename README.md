@@ -17,7 +17,8 @@ the chatbox, keep playing, and get a notification when the answer is in. Uses yo
 - **Answers for your account** (optional, off by default): share your levels, quests, Slayer task and diaries, or your
   gear, inventory, bank and Grand Exchange offers.
 - **You see what was shared:** a line above each reply says what it looked up and what of yours it used, and a line
-  under your message says when your character details went with it. Click either for the full text.
+  under your message says when your character details went with it. Click the first for the full list,
+  or the second for the details that were sent.
 - **Your choice of AI:** Claude, ChatGPT, or any OpenAI-compatible service, such as OpenRouter, Groq, or a free model on
   your own computer with Ollama or LM Studio. Switch models next to Send.
 - **Several chats,** saved on your computer. Long ones are [summarised](#long-chats) instead of cut short.

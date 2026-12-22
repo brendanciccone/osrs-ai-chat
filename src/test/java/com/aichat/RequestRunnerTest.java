@@ -919,7 +919,9 @@ public class RequestRunnerTest
 		Chat.Message question = send("Q4");
 		assertFalse("not long by count", chat.isSummarizing());
 		host.activity.accept("Read the Wiki page \"Vorkath\"");
-		api.listener().onError(ChatApi.tooLong("claude-opus-5-5", ""));
+		ChatApi.Failure tooLong = ChatApi.tooLong("claude-opus-5-5", "");
+		tooLong.usage.input = 700;
+		api.listener().onError(tooLong);
 		runEdt();
 		assertTrue("still busy, with the summary", chat.isSummarizing());
 		assertFalse(question.unanswered);
@@ -927,6 +929,7 @@ public class RequestRunnerTest
 		assertEquals("This chat was too long for claude-opus-5-5, so the earlier messages are summarised first and the "
 			+ "question is sent again.", note.text);
 		assertEquals("what the attempt looked up stays listed", List.of("Read the Wiki page \"Vorkath\""), note.activity);
+		assertEquals("and what it took", 700, note.usage.input);
 		assertEquals(ConversationBuilder.SUMMARY_PROMPT, api.last().system);
 		assertTrue(lastTurn(api.last()).contains("Player: Q3"));
 		assertFalse("not the question itself", lastTurn(api.last()).contains("Q4"));

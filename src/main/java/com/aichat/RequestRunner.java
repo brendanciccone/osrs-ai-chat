@@ -542,7 +542,7 @@ final class RequestRunner
 			return;
 		}
 		String before = shown != null ? shown : chat.liveText;
-		if (failure != null && failure.tooLong && !out.shortened && shorten(out, before))
+		if (failure != null && failure.tooLong && !out.shortened && shorten(out, before, failure.usage))
 		{
 			return;
 		}
@@ -583,10 +583,10 @@ final class RequestRunner
 
 	/**
 	 * The chat was too long for the model: once per question, everything before it is summarised, however few
-	 * messages that is, and it goes again. A note says so, and keeps what this attempt looked up. False when there's
-	 * nothing before it to summarise.
+	 * messages that is, and it goes again. A note says so, and keeps what this attempt looked up and the tokens it
+	 * took. False when there's nothing before it to summarise.
 	 */
-	private boolean shorten(Outgoing out, String shown)
+	private boolean shorten(Outgoing out, String shown, ChatApi.Usage usage)
 	{
 		Chat chat = out.chat;
 		List<Chat.Message> old = ConversationBuilder.planSummary(chat, true);
@@ -599,6 +599,7 @@ final class RequestRunner
 		Chat.Message note = new Chat.Message(Chat.Role.NOTE, "This chat was too long for " + out.setup.model
 			+ ", so the earlier messages are summarised first and the question is sent again.");
 		note.activity = activity;
+		note.usage = usage;
 		chat.messages.add(note);
 		// Still busy: the summary is next, then the question again.
 		chat.pending = new ChatApi.Pending();
