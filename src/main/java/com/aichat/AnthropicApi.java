@@ -13,9 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -168,38 +166,24 @@ class AnthropicApi implements ChatApi
 	}
 
 	/** One reply: its rounds of look-ups, its retries, and the one answer the listener gets. */
-	private final class Run
+	private final class Run extends ReplyRun
 	{
-		private final Conversation conversation;
-		private final Listener listener;
-		private final Pending pending = new Pending();
 		private final String key;
-		/** This reply's messages so far: Claude's, and the tool results sent back. */
-		private JsonArray produced = new JsonArray();
-		/** The text of the rounds before this one. */
-		private final List<String> texts = new ArrayList<>();
-		private final Usage usage = new Usage();
-		private final AtomicBoolean over = new AtomicBoolean();
-		private String model;
 		private boolean replay = true;
 		private boolean fallback;
 		/** Fallback was refused and left out; remembered once a request works without it. */
 		private boolean fallbackDropped;
 		/** The last request sent reasoning from earlier: Claude may refuse it. */
 		private boolean replayed;
-		private int toolRounds;
-		private int retries;
 
 		Run(Conversation conversation, Listener listener)
 		{
-			this.conversation = conversation;
-			this.listener = listener;
+			super(http, scheduler, conversation, listener, "Anthropic", COULDNT_SEND);
 			key = ChatApi.promptKey(conversation);
-			model = conversation.model;
 			fallback = !refused.getOrDefault(refusedKey(conversation.model), Set.of()).contains(FALLBACKS);
 		}
 
-		/** Sends this round's request. Throws if OkHttp won't take it (a header value it rejects). */
+		@Override
 		void request()
 		{
 			JsonObject body = body(conversation, replay, fallback, produced);
@@ -213,32 +197,7 @@ class AnthropicApi implements ChatApi
 			{
 				request.header("anthropic-beta", FALLBACK_BETA);
 			}
-			Call call = http.newCall(request.build());
-			pending.set(call);
-			call.enqueue(new Callback()
-			{
-				@Override
-				public void onFailure(Call c, IOException e)
-				{
-					failed(e);
-				}
-
-				@Override
-				public void onResponse(Call c, Response response)
-				{
-					try (ResponseBody body = response.body())
-					{
-						answered(response, body);
-					}
-					catch (RuntimeException e)
-					{
-						// A bug: the reply still ends, rather than wait forever. Only the type is logged, in case the
-						// message quotes a header (the API key).
-						log.warn("Claude's answer not read: {}", e.getClass().getName());
-						fail("Anthropic sent an answer AI Chat couldn't read.");
-					}
-				}
-			});
+			enqueue(request.build());
 		}
 
 		private boolean anyReplayable()
@@ -253,25 +212,8 @@ class AnthropicApi implements ChatApi
 			return false;
 		}
 
-		/** A later request (a retry or the next round), from a callback: a problem goes to the listener, not the thread. */
-		private void again()
-		{
-			if (pending.isCancelled())
-			{
-				return;
-			}
-			try
-			{
-				request();
-			}
-			catch (RuntimeException e)
-			{
-				// The exception's message can contain the API key: it isn't passed on or logged.
-				fail(COULDNT_SEND);
-			}
-		}
-
-		private void failed(IOException e)
+		@Override
+		void failed(IOException e)
 		{
 			if (pending.isCancelled())
 			{
@@ -288,7 +230,8 @@ class AnthropicApi implements ChatApi
 			}
 		}
 
-		private void answered(Response response, ResponseBody body)
+		@Override
+		void answered(Response response, ResponseBody body)
 		{
 			if (pending.isCancelled())
 			{
@@ -336,7 +279,7 @@ class AnthropicApi implements ChatApi
 					{
 						if (!pending.isCancelled())
 						{
-							brokeOff(m);
+							bill(m.usage, m.model);
 							fail("Couldn't read Anthropic's answer: " + e.getMessage());
 						}
 						return;
@@ -355,14 +298,14 @@ class AnthropicApi implements ChatApi
 				// Stop closes the stream: not a problem to report.
 				if (!pending.isCancelled())
 				{
-					brokeOff(m);
+					bill(m.usage, m.model);
 					fail(ChatApi.tookTooLong(e) ? TOO_LONG : CUT_OFF);
 				}
 				return;
 			}
 			catch (JsonParseException | IllegalStateException | ClassCastException | UnsupportedOperationException | NumberFormatException e)
 			{
-				brokeOff(m);
+				bill(m.usage, m.model);
 				fail("Anthropic sent an answer AI Chat couldn't read.");
 				return;
 			}
@@ -403,39 +346,11 @@ class AnthropicApi implements ChatApi
 				fail(ChatApi.tooLong(conversation.model, ""));
 				return;
 			}
-			if (ChatApi.retryableStatus(code, text) && retries < MAX_RETRIES)
+			if (retriedStatus(response, text))
 			{
-				long delay = ChatApi.retryDelay(response.header("retry-after-ms"), response.header("retry-after"), retries + 1);
-				String why = code == 429 ? RATE_LIMITED : BUSY;
-				if (delay > MAX_RETRY_WAIT_MS)
-				{
-					fail(why + "; it asked to wait " + ChatApi.waitText(delay) + ". Try again then.");
-					return;
-				}
-				retry(why, delay);
 				return;
 			}
 			fail(explain(code, message, conversation.model));
-		}
-
-		/** Sends the request again after {@code delay}, if it may be tried again. */
-		private boolean retry(String why, long delay)
-		{
-			if (retries >= MAX_RETRIES)
-			{
-				return false;
-			}
-			retries++;
-			log.debug("{}; trying again in {}ms", why, delay);
-			if (!over.get() && !pending.isCancelled())
-			{
-				listener.onRetrying(why, ChatApi.seconds(delay));
-			}
-			if (!ChatApi.later(scheduler, pending, delay, this::again))
-			{
-				fail(why + ". Try again shortly.");
-			}
-			return true;
 		}
 
 		/** One streamed event. False once the response is over. */
@@ -515,13 +430,12 @@ class AnthropicApi implements ChatApi
 			}
 			if (!m.complete)
 			{
-				brokeOff(m);
+				bill(m.usage, m.model);
 				fail(CUT_OFF);
 				return;
 			}
 			// Counted before anything else can go wrong: this response is billed whatever happens next.
-			usage.add(m.usage);
-			model = m.model != null ? m.model : model;
+			bill(m.usage, m.model);
 			// Checked before anything else: a refusal can cut the reply (or a tool call) off part way. What it wrote
 			// before that isn't an answer, so it isn't kept (as Anthropic advises).
 			if ("refusal".equals(m.stop))
@@ -603,16 +517,7 @@ class AnthropicApi implements ChatApi
 				blocks.add(block);
 			}
 			produced.add(message("user", blocks));
-			retries = 0;
-			try
-			{
-				// Off the thread that ran the last tool, which may be one that mustn't wait on anything.
-				scheduler.execute(this::again);
-			}
-			catch (RejectedExecutionException e)
-			{
-				fail(COULDNT_SEND);
-			}
+			nextRound();
 		}
 
 		/** An error event in the stream: worth a retry if the provider is busy and nothing has been shown yet. */
@@ -625,42 +530,8 @@ class AnthropicApi implements ChatApi
 			{
 				return;
 			}
-			brokeOff(m);
+			bill(m.usage, m.model);
 			fail(explain(code(type), m.errorMessage, conversation.model));
-		}
-
-		/**
-		 * A response that broke off: what it counted so far is billed. (One that's asked again was turned away, and
-		 * isn't counted.)
-		 */
-		private void brokeOff(Message m)
-		{
-			usage.add(m.usage);
-			model = m.model != null ? m.model : model;
-		}
-
-		private void finish(Reply reply)
-		{
-			if (!pending.isCancelled() && over.compareAndSet(false, true))
-			{
-				listener.onReply(reply);
-			}
-		}
-
-		private void fail(String message)
-		{
-			fail(new Failure(message));
-		}
-
-		/** Fails the reply, with the tokens its requests used so far. */
-		private void fail(Failure failure)
-		{
-			if (!pending.isCancelled() && over.compareAndSet(false, true))
-			{
-				failure.usage.add(usage);
-				failure.model = model;
-				listener.onError(failure);
-			}
 		}
 	}
 

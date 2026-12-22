@@ -21,8 +21,9 @@ import static com.aichat.ToolSupport.text;
 /**
  * The tools that read the player's own account, offered only with the settings that share it: equipment, inventory,
  * bank and Grand Exchange offers with "Share items and gear", Slayer task and achievement diaries with "Share character
- * details". Made for one reply: every call reads the game on the client thread, writes the answer up off it, and ends with one line for the
- * panel saying what was shared ("Shared your equipment"), told to {@code activity} just before the result goes back.
+ * details". Made for one reply: every call reads the game on the client thread, writes the answer up off it, and ends
+ * with one line for the panel saying what was shared ("Shared your equipment"), told to {@code activity} just before
+ * the result goes back.
  */
 @Slf4j
 final class GameDataTools implements ChatApi.ToolRunner
@@ -257,8 +258,8 @@ final class GameDataTools implements ChatApi.ToolRunner
 	/**
 	 * Reads on the client thread, then writes the answer up off it: the reply carries on from {@code done} (building
 	 * and sending the next request), which shouldn't hold up the game. {@code allowed}, the {@code setting} that shares
-	 * this, is asked before anything is read and again at each step: it can be turned off while the read waits for the client thread, and while the
-	 * result waits for the round's other calls.
+	 * this, is asked before anything is read, and again at each step: it can be turned off while the read waits for the
+	 * client thread, and while the result waits for the round's other calls.
 	 */
 	private <T> void readThenWrite(Report report, String what, BooleanSupplier allowed, String setting, Supplier<T> read,
 		Function<T, Outcome> write)

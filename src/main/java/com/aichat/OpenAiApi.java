@@ -16,9 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Call;
@@ -261,33 +259,19 @@ class OpenAiApi implements ChatApi
 	}
 
 	/** One reply: its rounds of tool calls, its retries, and the one answer the listener gets. */
-	private final class Run
+	private final class Run extends ReplyRun
 	{
-		private final Conversation conversation;
-		private final Listener listener;
-		private final Pending pending = new Pending();
-		/** This reply's messages so far: the model's tool calls and their results. */
-		private final JsonArray produced = new JsonArray();
-		/** The text of the rounds before this one. */
-		private final List<String> texts = new ArrayList<>();
-		private final Usage usage = new Usage();
-		private final AtomicBoolean over = new AtomicBoolean();
 		/** Optional settings refused during this reply and left out since; remembered once a request works without them. */
 		private final Set<String> dropped = new LinkedHashSet<>();
 		/** The last request's body, which a refusal is checked against. */
 		private JsonObject sent;
-		private String model;
-		private int toolRounds;
-		private int retries;
 
 		Run(Conversation conversation, Listener listener)
 		{
-			this.conversation = conversation;
-			this.listener = listener;
-			model = conversation.model;
+			super(http, scheduler, conversation, listener, describe(base), COULDNT_SEND);
 		}
 
-		/** Sends this round's request. Throws if OkHttp won't take it (a header value it rejects). */
+		@Override
 		void request()
 		{
 			Set<String> skip = new HashSet<>(refused.getOrDefault(refusedKey(conversation.model), Set.of()));
@@ -300,53 +284,11 @@ class OpenAiApi implements ChatApi
 			{
 				request.header("Authorization", "Bearer " + apiKey);
 			}
-			Call call = http.newCall(request.build());
-			pending.set(call);
-			call.enqueue(new Callback()
-			{
-				@Override
-				public void onFailure(Call c, IOException e)
-				{
-					failed(e);
-				}
-
-				@Override
-				public void onResponse(Call c, Response response)
-				{
-					try (ResponseBody body = response.body())
-					{
-						answered(response, body);
-					}
-					catch (RuntimeException e)
-					{
-						// A bug: the reply still ends, rather than wait forever. Only the type is logged, in case the
-						// message quotes a header (the API key).
-						log.warn("{}'s answer not read: {}", describe(base), e.getClass().getName());
-						fail(describe(base) + " sent an answer AI Chat couldn't read.");
-					}
-				}
-			});
+			enqueue(request.build());
 		}
 
-		/** A later request (a retry or the next round), from a callback: a problem goes to the listener, not the thread. */
-		private void again()
-		{
-			if (pending.isCancelled())
-			{
-				return;
-			}
-			try
-			{
-				request();
-			}
-			catch (RuntimeException e)
-			{
-				// The exception's message can contain the API key: it isn't passed on or logged.
-				fail(COULDNT_SEND);
-			}
-		}
-
-		private void failed(IOException e)
+		@Override
+		void failed(IOException e)
 		{
 			if (pending.isCancelled())
 			{
@@ -367,7 +309,8 @@ class OpenAiApi implements ChatApi
 			fail("Couldn't reach " + describe(base) + ": " + e.getMessage() + (local ? ". Is the service running?" : ""));
 		}
 
-		private void answered(Response response, ResponseBody body)
+		@Override
+		void answered(Response response, ResponseBody body)
 		{
 			if (pending.isCancelled())
 			{
@@ -414,7 +357,7 @@ class OpenAiApi implements ChatApi
 					{
 						if (!pending.isCancelled())
 						{
-							brokeOff(m);
+							bill(m.usage, m.model);
 							fail("Couldn't read the answer from " + describe(base) + ": " + e.getMessage());
 						}
 						return;
@@ -436,13 +379,13 @@ class OpenAiApi implements ChatApi
 					completed(m);
 					return;
 				}
-				brokeOff(m);
+				bill(m.usage, m.model);
 				fail(ChatApi.tookTooLong(e) ? describe(base) + " took too long to answer." : CUT_OFF);
 				return;
 			}
 			catch (JsonParseException | IllegalStateException | ClassCastException | UnsupportedOperationException | NumberFormatException e)
 			{
-				brokeOff(m);
+				bill(m.usage, m.model);
 				fail(describe(base) + " sent an answer AI Chat couldn't read.");
 				return;
 			}
@@ -481,39 +424,11 @@ class OpenAiApi implements ChatApi
 					? " A model on your own computer may also take more with a bigger context size in its own settings." : ""));
 				return;
 			}
-			if (ChatApi.retryableStatus(code, text) && retries < MAX_RETRIES)
+			if (retriedStatus(response, text))
 			{
-				long delay = ChatApi.retryDelay(response.header("retry-after-ms"), response.header("retry-after"), retries + 1);
-				String why = code == 429 ? describe(base) + "'s rate limit was hit" : describe(base) + " is busy";
-				if (delay > MAX_RETRY_WAIT_MS)
-				{
-					fail(why + "; it asked to wait " + ChatApi.waitText(delay) + ". Try again then.");
-					return;
-				}
-				retry(why, delay);
 				return;
 			}
 			fail(explain(code, ChatApi.errorMessage(gson, text), conversation.model));
-		}
-
-		/** Sends the request again after {@code delay}, if it may be tried again. */
-		private boolean retry(String why, long delay)
-		{
-			if (retries >= MAX_RETRIES)
-			{
-				return false;
-			}
-			retries++;
-			log.debug("{}; trying again in {}ms", why, delay);
-			if (!over.get() && !pending.isCancelled())
-			{
-				listener.onRetrying(why, ChatApi.seconds(delay));
-			}
-			if (!ChatApi.later(scheduler, pending, delay, this::again))
-			{
-				fail(why + ". Try again shortly.");
-			}
-			return true;
 		}
 
 		/** One streamed piece of the reply. False once it's over. */
@@ -592,19 +507,18 @@ class OpenAiApi implements ChatApi
 		{
 			if (m.error != null)
 			{
-				brokeOff(m);
+				bill(m.usage, m.model);
 				fail(describe(base) + ": " + ChatApi.shorten(m.error, 300));
 				return;
 			}
 			if (!m.done && m.finish == null)
 			{
-				brokeOff(m);
+				bill(m.usage, m.model);
 				fail(m.whole ? describe(base) + " sent no reply." : CUT_OFF);
 				return;
 			}
 			// Counted before anything else can go wrong: this response is billed whatever happens next.
-			usage.add(m.usage);
-			model = m.model != null ? m.model : model;
+			bill(m.usage, m.model);
 			String text = withoutThinking(m.content.toString());
 			boolean cutShort = "length".equals(m.finish);
 			if ("content_filter".equals(m.finish))
@@ -701,47 +615,7 @@ class OpenAiApi implements ChatApi
 				result.addProperty("content", results.get(i).content == null ? "" : results.get(i).content);
 				produced.add(result);
 			}
-			retries = 0;
-			try
-			{
-				// Off the thread that ran the last tool, which may be one that mustn't wait on anything.
-				scheduler.execute(this::again);
-			}
-			catch (RejectedExecutionException e)
-			{
-				fail(COULDNT_SEND);
-			}
-		}
-
-		private void finish(Reply reply)
-		{
-			if (!pending.isCancelled() && over.compareAndSet(false, true))
-			{
-				listener.onReply(reply);
-			}
-		}
-
-		private void fail(String message)
-		{
-			fail(new Failure(message));
-		}
-
-		/** A response that broke off: what it counted so far is billed. */
-		private void brokeOff(Message m)
-		{
-			usage.add(m.usage);
-			model = m.model != null ? m.model : model;
-		}
-
-		/** Fails the reply, with the tokens its requests used so far. */
-		private void fail(Failure failure)
-		{
-			if (!pending.isCancelled() && over.compareAndSet(false, true))
-			{
-				failure.usage.add(usage);
-				failure.model = model;
-				listener.onError(failure);
-			}
+			nextRound();
 		}
 	}
 
