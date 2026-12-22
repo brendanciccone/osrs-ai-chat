@@ -58,7 +58,7 @@ import okhttp3.OkHttpClient;
 	description = "Chat with Claude, ChatGPT or any OpenAI-compatible model from a side panel or ::ai, with your own API key; it can look things up on the OSRS Wiki, and you get notified in game when it replies",
 	tags = {"claude", "chatgpt", "openai", "anthropic", "ollama", "ai", "llm", "assistant", "chat", "wiki", "notifications"}
 )
-public class AiChatPlugin extends Plugin
+public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 {
 	/** Typed in the chatbox: "::ai what should I train next?". */
 	private static final String PREFIX = "::ai";
@@ -237,7 +237,7 @@ public class AiChatPlugin extends Plugin
 		{
 			current = chats.get(chats.size() - 1);
 		}
-		panel = new AiChatPanel(new Panel());
+		panel = new AiChatPanel(this);
 		listModels();
 		BufferedImage icon = ImageUtil.loadImageResource(AiChatPlugin.class, "icon.png");
 		navButton = NavigationButton.builder()
@@ -348,13 +348,15 @@ public class AiChatPlugin extends Plugin
 	// ------------------------------------------------------------------
 
 	/** What's missing before messages can be sent, or null when the chosen provider is set up. */
-	String setupProblem()
+	@Override
+	public String setupProblem()
 	{
 		return provider.problem();
 	}
 
 	/** What's missing before "Test" can ask the provider, or null: it needs no model, since it's how one is found. */
-	String testProblem()
+	@Override
+	public String testProblem()
 	{
 		return provider.connectionProblem();
 	}
@@ -387,7 +389,8 @@ public class AiChatPlugin extends Plugin
 	 * "Test connection" in the panel's menu: asks the provider which models the key can use, and the banner says what
 	 * that means. Sends nothing while AI requests are off.
 	 */
-	void testConnection()
+	@Override
+	public void testConnection()
 	{
 		ChatApi api = provider.testApi(testHttp, gson, executor, refusedOptions);
 		if (api == null)
@@ -413,7 +416,8 @@ public class AiChatPlugin extends Plugin
 	 * "Refresh list" in the model picker's menu: the list is asked for again, quietly, as the player asked. Never while
 	 * AI requests are off, or before the provider can be reached.
 	 */
-	void refreshModels()
+	@Override
+	public void refreshModels()
 	{
 		if (tester.refresh(testProblem(), provider.connection(),
 			() -> provider.testApi(testHttp, gson, executor, refusedOptions), sortModels()))
@@ -429,7 +433,8 @@ public class AiChatPlugin extends Plugin
 	}
 
 	/** What the latest "Test" says about the setup as it is now, for the banner, or null when there's nothing to say. */
-	ConnectionCheck.Note connectionNote()
+	@Override
+	public ConnectionCheck.Note connectionNote()
 	{
 		if (testProblem() != null)
 		{
@@ -438,8 +443,42 @@ public class AiChatPlugin extends Plugin
 		return tester.note(provider.connection(), provider.service(), provider.model(), provider.keyed(), provider.keyUnchecked());
 	}
 
+	@Override
+	public void dismissNote()
+	{
+		tester.dismiss();
+	}
+
+	/** The model new messages go to, as set for the chosen provider. */
+	@Override
+	public String model()
+	{
+		return provider.model();
+	}
+
+	@Override
+	public List<String> modelChoices()
+	{
+		ConnectionCheck check = tester.check(provider.connection());
+		return ConnectionCheck.choices(provider.model(), check == null ? null : check.models);
+	}
+
+	@Override
+	public String modelTip()
+	{
+		return ConnectionCheck.pickerTip(tester.check(provider.connection()), testProblem(), provider.service(),
+			provider.model());
+	}
+
+	@Override
+	public String modelNote()
+	{
+		return ConnectionCheck.listNote(tester.check(provider.connection()), testProblem(), provider.service());
+	}
+
 	/** The model picker: the provider's model setting becomes {@code model}, as if typed in the settings. */
-	void chooseModel(String model)
+	@Override
+	public void chooseModel(String model)
 	{
 		if (model != null && !model.trim().isEmpty())
 		{
@@ -573,8 +612,21 @@ public class AiChatPlugin extends Plugin
 	// Chats (EDT)
 	// ------------------------------------------------------------------
 
+	@Override
+	public List<Chat> chats()
+	{
+		return chats;
+	}
+
+	@Override
+	public Chat currentChat()
+	{
+		return current;
+	}
+
 	/** Returns false if the message can't be sent right now; the panel keeps the text. */
-	boolean send(String text)
+	@Override
+	public boolean send(String text)
 	{
 		Chat chat = current;
 		if (chat == null)
@@ -601,7 +653,8 @@ public class AiChatPlugin extends Plugin
 	 * "Retry" on {@code m}, the chat's last message: the question that went unanswered goes again, or, on the latest
 	 * reply, its question is asked again for a new one. With the settings of now.
 	 */
-	void retry(Chat chat, Chat.Message m)
+	@Override
+	public void retry(Chat chat, Chat.Message m)
 	{
 		if (!chats.contains(chat) || chat.isRunning() || chat.messages.isEmpty()
 			|| chat.messages.get(chat.messages.size() - 1) != m)
@@ -646,14 +699,16 @@ public class AiChatPlugin extends Plugin
 		return c;
 	}
 
-	void newChat()
+	@Override
+	public void newChat()
 	{
 		current = addChat();
 		panel.refreshAll();
 		panel.focusInput();
 	}
 
-	void selectChat(Chat chat)
+	@Override
+	public void selectChat(Chat chat)
 	{
 		if (chat != null && chat != current && chats.contains(chat))
 		{
@@ -662,7 +717,8 @@ public class AiChatPlugin extends Plugin
 		}
 	}
 
-	void stop()
+	@Override
+	public void stop()
 	{
 		if (current != null)
 		{
@@ -672,7 +728,8 @@ public class AiChatPlugin extends Plugin
 
 	// These take the chat from where the action started: the selection can change while a dialog is open.
 
-	void renameChat(Chat chat, String name)
+	@Override
+	public void renameChat(Chat chat, String name)
 	{
 		chat.name = name;
 		chat.defaultName = false;
@@ -681,7 +738,8 @@ public class AiChatPlugin extends Plugin
 		panel.refreshAll();
 	}
 
-	void clearChat(Chat chat)
+	@Override
+	public void clearChat(Chat chat)
 	{
 		RequestRunner.cancel(chat);
 		chat.messages.clear();
@@ -693,7 +751,8 @@ public class AiChatPlugin extends Plugin
 		panel.refreshAll();
 	}
 
-	void deleteChat(Chat chat)
+	@Override
+	public void deleteChat(Chat chat)
 	{
 		RequestRunner.cancel(chat);
 		int index = chats.indexOf(chat);
@@ -711,7 +770,8 @@ public class AiChatPlugin extends Plugin
 	}
 
 	/** A starter with the player's own Slayer task or quests in it, only with "Share character details". */
-	private void personalise(EmptyChat.Starter starter, Consumer<String> done)
+	@Override
+	public void personalise(EmptyChat.Starter starter, Consumer<String> done)
 	{
 		if (starter.detail == null || !canShareCharacter())
 		{
@@ -740,145 +800,6 @@ public class AiChatPlugin extends Plugin
 				SwingUtilities.invokeLater(() -> done.accept(filled));
 			}
 		});
-	}
-
-	/** What {@link AiChatPanel} needs from the plugin. On the EDT. */
-	private final class Panel implements AiChatPanel.Host
-	{
-		@Override
-		public List<Chat> chats()
-		{
-			return chats;
-		}
-
-		@Override
-		public Chat currentChat()
-		{
-			return current;
-		}
-
-		@Override
-		public String setupProblem()
-		{
-			return AiChatPlugin.this.setupProblem();
-		}
-
-		@Override
-		public String testProblem()
-		{
-			return AiChatPlugin.this.testProblem();
-		}
-
-		@Override
-		public ConnectionCheck.Note connectionNote()
-		{
-			return AiChatPlugin.this.connectionNote();
-		}
-
-		@Override
-		public void dismissNote()
-		{
-			tester.dismiss();
-		}
-
-		/** The model new messages go to, as set for the chosen provider. */
-		@Override
-		public String model()
-		{
-			return provider.model();
-		}
-
-		@Override
-		public List<String> modelChoices()
-		{
-			ConnectionCheck check = tester.check(provider.connection());
-			return ConnectionCheck.choices(provider.model(), check == null ? null : check.models);
-		}
-
-		@Override
-		public String modelTip()
-		{
-			return ConnectionCheck.pickerTip(tester.check(provider.connection()), testProblem(), provider.service(),
-				provider.model());
-		}
-
-		@Override
-		public String modelNote()
-		{
-			return ConnectionCheck.listNote(tester.check(provider.connection()), testProblem(), provider.service());
-		}
-
-		@Override
-		public void refreshModels()
-		{
-			AiChatPlugin.this.refreshModels();
-		}
-
-		@Override
-		public boolean send(String text)
-		{
-			return AiChatPlugin.this.send(text);
-		}
-
-		@Override
-		public void stop()
-		{
-			AiChatPlugin.this.stop();
-		}
-
-		@Override
-		public void retry(Chat chat, Chat.Message m)
-		{
-			AiChatPlugin.this.retry(chat, m);
-		}
-
-		@Override
-		public void newChat()
-		{
-			AiChatPlugin.this.newChat();
-		}
-
-		@Override
-		public void selectChat(Chat chat)
-		{
-			AiChatPlugin.this.selectChat(chat);
-		}
-
-		@Override
-		public void renameChat(Chat chat, String name)
-		{
-			AiChatPlugin.this.renameChat(chat, name);
-		}
-
-		@Override
-		public void clearChat(Chat chat)
-		{
-			AiChatPlugin.this.clearChat(chat);
-		}
-
-		@Override
-		public void deleteChat(Chat chat)
-		{
-			AiChatPlugin.this.deleteChat(chat);
-		}
-
-		@Override
-		public void testConnection()
-		{
-			AiChatPlugin.this.testConnection();
-		}
-
-		@Override
-		public void chooseModel(String model)
-		{
-			AiChatPlugin.this.chooseModel(model);
-		}
-
-		@Override
-		public void personalise(EmptyChat.Starter starter, Consumer<String> done)
-		{
-			AiChatPlugin.this.personalise(starter, done);
-		}
 	}
 
 	/** What {@link RequestRunner} needs from the plugin. Everything but the tools' callbacks runs on the EDT. */

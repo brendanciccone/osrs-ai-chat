@@ -67,9 +67,6 @@ abstract class MessageRow extends JPanel
 	 */
 	abstract void show(Chat.Message m, boolean latest, boolean retry);
 
-	/** Whether Retry is offered on this row now. */
-	abstract boolean offersRetry();
-
 	// ------------------------------------------------------------------
 	// The kinds of message
 	// ------------------------------------------------------------------
@@ -104,12 +101,6 @@ abstract class MessageRow extends JPanel
 			tip(PanelText.tooltip(m), bubble, bubble.body);
 			shared.show(m.context == null || m.context.isEmpty() ? null : "Sent your character details", m.context);
 			retryRow.setVisible(retry);
-		}
-
-		@Override
-		boolean offersRetry()
-		{
-			return retryRow.isVisible();
 		}
 	}
 
@@ -178,12 +169,6 @@ abstract class MessageRow extends JPanel
 			// Nothing to copy or retry until it's in.
 			actions.setVisible(false);
 		}
-
-		@Override
-		boolean offersRetry()
-		{
-			return actions.isVisible() && actions.offersRetry();
-		}
 	}
 
 	/**
@@ -218,12 +203,6 @@ abstract class MessageRow extends JPanel
 			text.show(note.line, note.details);
 			retryRow.setVisible(retry);
 		}
-
-		@Override
-		boolean offersRetry()
-		{
-			return retryRow.isVisible();
-		}
 	}
 
 	/** An error: in a red outlined box, with Retry inside it when the question can go again. */
@@ -257,12 +236,6 @@ abstract class MessageRow extends JPanel
 			body.setPlainText(m.text);
 			tip(PanelText.tooltip(m), body);
 			retryRow.setVisible(retry);
-		}
-
-		@Override
-		boolean offersRetry()
-		{
-			return retryRow.isVisible();
 		}
 	}
 
@@ -351,17 +324,6 @@ abstract class MessageRow extends JPanel
 			{
 				show(shown, retryOffered);
 			}
-		}
-
-		/** Whether the buttons show now (while the row is shown at all). */
-		boolean isShown()
-		{
-			return shown;
-		}
-
-		boolean offersRetry()
-		{
-			return retryOffered;
 		}
 
 		@Override

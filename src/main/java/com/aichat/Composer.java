@@ -2,7 +2,6 @@ package com.aichat;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -16,7 +15,6 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
-import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -24,8 +22,6 @@ import javax.swing.JToolTip;
 import javax.swing.KeyStroke;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import javax.swing.text.DefaultEditorKit;
 import javax.swing.border.EmptyBorder;
 import net.runelite.client.ui.ColorScheme;
@@ -58,20 +54,14 @@ final class Composer extends JPanel
 		SEND, STOP, SKIP
 	}
 
-	/** What the composer asks the panel to do. */
-	interface Actions
+	/** What the composer asks the panel to do, the model picker's actions included. */
+	interface Actions extends ModelPicker.Actions
 	{
 		/** Sends {@code text}; false if it can't go right now (it stays in the box). */
 		boolean send(String text);
 
 		/** Stops the reply on its way, or skips the summary being made. */
 		void stop();
-
-		/** The player chose {@code model} in the picker. */
-		void chooseModel(String model);
-
-		/** The player asked for the provider's list of models again. */
-		void refreshModels();
 
 		/** The input box is about to change height: the transcript above it gets shorter or taller. */
 		void inputResizing();
@@ -117,20 +107,7 @@ final class Composer extends JPanel
 	{
 		super(new StackLayout(6));
 		this.actions = actions;
-		models = new ModelPicker(new ModelPicker.Actions()
-		{
-			@Override
-			public void choose(String model)
-			{
-				actions.chooseModel(model);
-			}
-
-			@Override
-			public void refresh()
-			{
-				actions.refreshModels();
-			}
-		});
+		models = new ModelPicker(actions);
 		setOpaque(false);
 
 		note.setFont(PanelStyle.SMALL_FONT);
@@ -197,26 +174,7 @@ final class Composer extends JPanel
 				}
 			}
 		};
-		input.getDocument().addDocumentListener(new DocumentListener()
-		{
-			@Override
-			public void insertUpdate(DocumentEvent e)
-			{
-				changed();
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e)
-			{
-				changed();
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e)
-			{
-				changed();
-			}
-		});
+		PanelStyle.onChange(input, this::changed);
 		// The box's outline brightens while it has the caret, as text fields do.
 		input.addFocusListener(new FocusAdapter()
 		{
@@ -445,7 +403,7 @@ final class Composer extends JPanel
 	 * The round button beside the model picker: an arrow to send, a square to stop, or "Skip" while a summary is being
 	 * made. Drawn whole by itself (shape, icon and word), so it's the same with any look and feel.
 	 */
-	static final class ActionButton extends JButton
+	static final class ActionButton extends FlatButton
 	{
 		/** A click this soon after the button changed what it does was meant for what it did before. */
 		static final long SETTLE_MILLIS = 500;
@@ -458,14 +416,7 @@ final class Composer extends JPanel
 
 		ActionButton()
 		{
-			putClientProperty("html.disable", Boolean.TRUE);
-			setContentAreaFilled(false);
-			setBorderPainted(false);
-			setFocusPainted(false);
-			setOpaque(false);
-			setRolloverEnabled(true);
-			setFont(PanelStyle.SMALL_FONT);
-			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			super(null, null, null);
 			setMode(Mode.SEND);
 		}
 
@@ -540,14 +491,6 @@ final class Composer extends JPanel
 					.paintIcon(this, g2, x + (SIZE - icon) / 2, y + (SIZE - icon) / 2);
 			}
 			g2.dispose();
-		}
-
-		@Override
-		public JToolTip createToolTip()
-		{
-			JToolTip tip = super.createToolTip();
-			tip.putClientProperty("html.disable", Boolean.TRUE);
-			return tip;
 		}
 	}
 }

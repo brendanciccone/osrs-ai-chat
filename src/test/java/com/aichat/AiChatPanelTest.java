@@ -900,6 +900,18 @@ public class AiChatPanelTest
 		});
 	}
 
+	/** Whether the player sees Retry on this row. */
+	private static boolean showsRetry(MessageRow row)
+	{
+		if (row instanceof MessageRow.Reply)
+		{
+			MessageRow.ActionBar actions = ((MessageRow.Reply) row).actions;
+			return actions.isVisible() && actions.retry.isVisible();
+		}
+		return (row instanceof MessageRow.Problem ? ((MessageRow.Problem) row).retry : ((MessageRow.Note) row).retry)
+			.getParent().isVisible();
+	}
+
 	@Test
 	public void retryWritesAgainOnlyTheLatestReply() throws Throwable
 	{
@@ -910,8 +922,8 @@ public class AiChatPanelTest
 			add(Chat.Role.USER, "Q2");
 			Chat.Message a2 = add(Chat.Role.ASSISTANT, "A2");
 			AiChatPanel panel = new AiChatPanel(host);
-			assertTrue(panel.row(a2).offersRetry());
-			assertFalse("never an older reply", panel.row(a1).offersRetry());
+			assertTrue(showsRetry(panel.row(a2)));
+			assertFalse("never an older reply", showsRetry(panel.row(a1)));
 
 			MessageRow.Reply latest = (MessageRow.Reply) panel.row(a2);
 			latest.actions.retry.doClick();
@@ -922,8 +934,8 @@ public class AiChatPanelTest
 			q3.unanswered = true;
 			Chat.Message error = add(Chat.Role.ERROR, "Couldn't reach Anthropic.");
 			panel.refreshAll();
-			assertFalse(panel.row(a2).offersRetry());
-			assertTrue(panel.row(error).offersRetry());
+			assertFalse(showsRetry(panel.row(a2)));
+			assertTrue(showsRetry(panel.row(error)));
 			((MessageRow.Problem) panel.row(error)).retry.doClick();
 			assertSame(error, host.retried.get(1));
 
@@ -931,14 +943,14 @@ public class AiChatPanelTest
 			host.current.messages.remove(error);
 			Chat.Message stopped = add(Chat.Role.NOTE, "Stopped.");
 			panel.refreshAll();
-			assertTrue(panel.row(stopped).offersRetry());
+			assertTrue(showsRetry(panel.row(stopped)));
 
 			// Nothing while a reply is on its way.
 			host.current.messages.remove(stopped);
 			host.current.messages.remove(q3);
 			host.current.pending = new ChatApi.Pending();
 			panel.refreshAll();
-			assertFalse(panel.row(a2).offersRetry());
+			assertFalse(showsRetry(panel.row(a2)));
 		});
 	}
 
@@ -954,24 +966,22 @@ public class AiChatPanelTest
 			AiChatPanel panel = new AiChatPanel(host);
 			MessageRow.Reply older = (MessageRow.Reply) panel.row(a1);
 			MessageRow.Reply latest = (MessageRow.Reply) panel.row(a2);
-			assertTrue(latest.actions.isShown());
 			assertTrue(latest.actions.copy.isVisible());
-			assertFalse(older.actions.isShown());
+			assertFalse(older.actions.copy.isVisible());
 			int height = older.actions.getPreferredSize().height;
 			assertTrue("its place is kept", height > 0);
 
 			older.setSize(200, 100);
 			older.dispatchEvent(new MouseEvent(older, MouseEvent.MOUSE_ENTERED, 0, 0, 10, 10, 0, false));
-			assertTrue(older.actions.isShown());
 			assertTrue(older.actions.copy.isVisible());
 			assertFalse("Copy, but no Retry on an older reply", older.actions.retry.isVisible());
 			assertEquals("the transcript doesn't jump", height, older.actions.getPreferredSize().height);
 			// Over a part of the row is still over the row.
 			older.body.setBounds(0, 0, 200, 20);
 			older.body.dispatchEvent(new MouseEvent(older.body, MouseEvent.MOUSE_EXITED, 0, 0, 10, 30, 0, false));
-			assertTrue(older.actions.isShown());
+			assertTrue(older.actions.copy.isVisible());
 			older.dispatchEvent(new MouseEvent(older, MouseEvent.MOUSE_EXITED, 0, 0, 10, 300, 0, false));
-			assertFalse(older.actions.isShown());
+			assertFalse(older.actions.copy.isVisible());
 
 			// Who answered and when, in the tooltip rather than a header line.
 			assertEquals(PanelText.tooltip(a1), older.body.getToolTipText());

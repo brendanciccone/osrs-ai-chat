@@ -25,6 +25,9 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static com.aichat.ChatApi.count;
+import static com.aichat.ChatApi.object;
+import static com.aichat.ChatApi.string;
 
 /** Claude, through Anthropic's Messages API with the player's own API key. */
 @Slf4j
@@ -1019,12 +1022,6 @@ class AnthropicApi implements ChatApi
 		usage.output = count(u, "output_tokens", usage.output);
 	}
 
-	private static long count(JsonObject o, String key, long otherwise)
-	{
-		JsonElement e = o.get(key);
-		return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsLong() : otherwise;
-	}
-
 	@Override
 	public Pending listModels(ModelsListener listener)
 	{
@@ -1190,17 +1187,5 @@ class AnthropicApi implements ChatApi
 	{
 		JsonElement e = o == null ? null : o.get("index");
 		return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsInt() : 0;
-	}
-
-	private static JsonObject object(JsonObject o, String key)
-	{
-		JsonElement e = o == null ? null : o.get(key);
-		return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
-	}
-
-	private static String string(JsonObject o, String key)
-	{
-		JsonElement e = o == null ? null : o.get(key);
-		return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
 	}
 }

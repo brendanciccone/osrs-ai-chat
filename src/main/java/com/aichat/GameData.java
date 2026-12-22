@@ -1,6 +1,7 @@
 package com.aichat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +22,8 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.game.ItemManager;
+import static com.aichat.ToolSupport.gp;
+import static com.aichat.ToolSupport.number;
 
 /**
  * The player's own account, for the game-data tools: what they wear and carry, their bank as last seen, their Grand
@@ -230,11 +233,7 @@ final class GameData implements GameDataTools.Game
 					n++;
 				}
 			}
-			int[] keptIds = new int[n];
-			int[] keptQuantities = new int[n];
-			System.arraycopy(ids, 0, keptIds, 0, n);
-			System.arraycopy(quantities, 0, keptQuantities, 0, n);
-			return new BankSnapshot(keptIds, keptQuantities, accountHash, seenAt);
+			return new BankSnapshot(Arrays.copyOf(ids, n), Arrays.copyOf(quantities, n), accountHash, seenAt);
 		}
 	}
 
@@ -748,15 +747,5 @@ final class GameData implements GameDataTools.Game
 	private static String count(long n, String thing)
 	{
 		return number(n) + " " + thing + (n == 1 ? "" : "s");
-	}
-
-	private static String gp(long amount)
-	{
-		return number(amount) + " gp";
-	}
-
-	private static String number(long n)
-	{
-		return String.format(Locale.ROOT, "%,d", n);
 	}
 }

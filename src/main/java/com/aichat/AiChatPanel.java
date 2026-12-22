@@ -34,8 +34,6 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import net.runelite.client.ui.PluginPanel;
 
 /**
@@ -174,13 +172,13 @@ class AiChatPanel extends PluginPanel
 			}
 
 			@Override
-			public void chooseModel(String model)
+			public void choose(String model)
 			{
 				host.chooseModel(model);
 			}
 
 			@Override
-			public void refreshModels()
+			public void refresh()
 			{
 				host.refreshModels();
 			}
@@ -200,37 +198,12 @@ class AiChatPanel extends PluginPanel
 			public String lastSent()
 			{
 				Chat chat = host.currentChat();
-				for (int i = chat == null ? -1 : chat.messages.size() - 1; i >= 0; i--)
-				{
-					if (chat.messages.get(i).role == Chat.Role.USER)
-					{
-						return chat.messages.get(i).text;
-					}
-				}
-				return null;
+				Chat.Message question = chat == null ? null : chat.last(Chat.Role.USER);
+				return question == null ? null : question.text;
 			}
 		});
 		// Each chat keeps what's typed in it until it's sent, kept up to date as it's typed.
-		composer.input.getDocument().addDocumentListener(new DocumentListener()
-		{
-			@Override
-			public void insertUpdate(DocumentEvent e)
-			{
-				keepDraft();
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e)
-			{
-				keepDraft();
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e)
-			{
-				keepDraft();
-			}
-		});
+		PanelStyle.onChange(composer.input, this::keepDraft);
 		// Esc stops the reply on its way wherever the focus is in the panel, unless something in it takes Esc first
 		// (an open list of chats closes).
 		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "ai-chat-stop");
@@ -513,7 +486,8 @@ class AiChatPanel extends PluginPanel
 			// Retry goes on the last message: the error or note after a question that wasn't answered, or the latest
 			// reply, which it writes again.
 			boolean retry = RequestRunner.retryable(chat) != null || RequestRunner.regenerable(chat) != null;
-			Chat.Message latest = latestReply(chat);
+			// Its Copy and Retry always show.
+			Chat.Message latest = chat.last(Chat.Role.ASSISTANT);
 			for (Chat.Message m : chat.messages)
 			{
 				MessageRow row = rows.get(m);
@@ -540,19 +514,6 @@ class AiChatPanel extends PluginPanel
 		{
 			scrollToBottom();
 		}
-	}
-
-	/** The chat's latest reply, whose Copy and Retry always show; null if it has none. */
-	private static Chat.Message latestReply(Chat chat)
-	{
-		for (int i = chat.messages.size() - 1; i >= 0; i--)
-		{
-			if (chat.messages.get(i).role == Chat.Role.ASSISTANT)
-			{
-				return chat.messages.get(i);
-			}
-		}
-		return null;
 	}
 
 	/**

@@ -60,11 +60,11 @@ import okhttp3.HttpUrl;
 class MessageView extends JTextPane
 {
 	/** The character attribute holding a link's address. */
-	static final Object LINK = new AttributeKey("link");
+	static final Object LINK = new Object();
 	/** The character attribute holding a table to draw, on the table's text: a {@link Markdown.Table}. */
-	private static final Object TABLE = new AttributeKey("table");
+	private static final Object TABLE = new Object();
 	/** The paragraph attribute holding what to draw behind it: a {@link Decor}. */
-	private static final Object DECOR = new AttributeKey("decor");
+	private static final Object DECOR = new Object();
 
 	/** The same font as the panel's other text. */
 	private static final Font DEFAULT_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
@@ -647,22 +647,6 @@ class MessageView extends JTextPane
 		catch (IllegalArgumentException e)
 		{
 			// An address Java can't read even so: there's nothing to open.
-		}
-	}
-
-	private static class AttributeKey
-	{
-		private final String name;
-
-		AttributeKey(String name)
-		{
-			this.name = name;
-		}
-
-		@Override
-		public String toString()
-		{
-			return name;
 		}
 	}
 

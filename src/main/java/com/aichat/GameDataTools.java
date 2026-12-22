@@ -1,23 +1,27 @@
 package com.aichat;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import com.aichat.ToolSupport.Outcome;
+import com.aichat.ToolSupport.Report;
+import static com.aichat.ToolSupport.handBack;
+import static com.aichat.ToolSupport.property;
+import static com.aichat.ToolSupport.schema;
+import static com.aichat.ToolSupport.text;
 
 /**
  * The tools that read the player's own account, offered only with the settings that share it: equipment, inventory,
- * bank and Grand Exchange offers with "Share items and gear", Slayer task and achievement diaries with "Share character details". Made for one
- * reply: every call reads the game on the client thread, writes the answer up off it, and ends with one line for the
+ * bank and Grand Exchange offers with "Share items and gear", Slayer task and achievement diaries with "Share character
+ * details". Made for one reply: every call reads the game on the client thread, writes the answer up off it, and ends with one line for the
  * panel saying what was shared ("Shared your equipment"), told to {@code activity} just before the result goes back.
  */
 @Slf4j
@@ -151,27 +155,10 @@ final class GameDataTools implements ChatApi.ToolRunner
 		return specs;
 	}
 
-	private static JsonObject property(String type, String description)
-	{
-		JsonObject p = new JsonObject();
-		p.addProperty("type", type);
-		p.addProperty("description", description);
-		return p;
-	}
-
-	/** No property is required. */
-	static JsonObject schema(JsonObject properties)
-	{
-		JsonObject s = new JsonObject();
-		s.addProperty("type", "object");
-		s.add("properties", properties);
-		return s;
-	}
-
 	@Override
 	public void run(String name, JsonObject input, Consumer<ChatApi.ToolResult> done)
 	{
-		Report report = new Report(done);
+		Report report = new Report(activity, done);
 		try
 		{
 			if (GET_EQUIPMENT.equals(name))
@@ -184,7 +171,7 @@ final class GameDataTools implements ChatApi.ToolRunner
 			}
 			else if (GET_BANK.equals(name))
 			{
-				String search = search(input);
+				String search = text(input, "search", MAX_SEARCH);
 				long now = System.currentTimeMillis();
 				readItems(report, "bank", game::bank, bank -> bankOutcome(bank, search, now));
 			}
@@ -213,19 +200,6 @@ final class GameDataTools implements ChatApi.ToolRunner
 			// A bug, not the player's or the model's doing; the reply can still carry on without this.
 			log.warn("game data tool {} failed", name, e);
 			report.send(new Outcome("Couldn't read the game (" + name + ")", ChatApi.ToolResult.error(FAILED)));
-		}
-	}
-
-	/** A call's ending: its line for the panel and its result for the model. */
-	private static final class Outcome
-	{
-		final String line;
-		final ChatApi.ToolResult result;
-
-		Outcome(String line, ChatApi.ToolResult result)
-		{
-			this.line = line;
-			this.result = result;
 		}
 	}
 
@@ -264,22 +238,12 @@ final class GameDataTools implements ChatApi.ToolRunner
 	/** Equipment, inventory, bank and Grand Exchange offers: only with "Share items and gear". */
 	private <T> void readItems(Report report, String what, Supplier<T> read, Function<T, Outcome> write)
 	{
-		if (!shareItems.getAsBoolean())
-		{
-			report.send(settingOff(what, ITEMS_SETTING));
-			return;
-		}
 		readThenWrite(report, what, shareItems, ITEMS_SETTING, read, write);
 	}
 
 	/** Slayer task and diaries: only with "Share character details". */
 	private <T> void readCharacter(Report report, String what, Supplier<T> read, Function<T, Outcome> write)
 	{
-		if (!shareCharacter.getAsBoolean())
-		{
-			report.send(settingOff(what, CHARACTER_SETTING));
-			return;
-		}
 		readThenWrite(report, what, shareCharacter, CHARACTER_SETTING, read, write);
 	}
 
@@ -293,12 +257,17 @@ final class GameDataTools implements ChatApi.ToolRunner
 	/**
 	 * Reads on the client thread, then writes the answer up off it: the reply carries on from {@code done} (building
 	 * and sending the next request), which shouldn't hold up the game. {@code allowed}, the {@code setting} that shares
-	 * this, is asked again at each step: it can be turned off while the read waits for the client thread, and while the
+	 * this, is asked before anything is read and again at each step: it can be turned off while the read waits for the client thread, and while the
 	 * result waits for the round's other calls.
 	 */
 	private <T> void readThenWrite(Report report, String what, BooleanSupplier allowed, String setting, Supplier<T> read,
 		Function<T, Outcome> write)
 	{
+		if (!allowed.getAsBoolean())
+		{
+			report.send(settingOff(what, setting));
+			return;
+		}
 		Future<?> timeout = null;
 		try
 		{
@@ -312,6 +281,7 @@ final class GameDataTools implements ChatApi.ToolRunner
 			log.debug("no time limit for reading the game", e);
 		}
 		Future<?> limit = timeout;
+		Outcome failed = new Outcome("Couldn't read your " + what, ChatApi.ToolResult.error(FAILED));
 		// A Runnable, so it runs once: a lambda that returned a boolean would be taken as the kind that runs again
 		// every frame until it returns true.
 		Runnable onClientThread = () ->
@@ -333,10 +303,10 @@ final class GameDataTools implements ChatApi.ToolRunner
 			{
 				// The game's data wasn't there to read (a game update, a loading screen).
 				log.warn("couldn't read the player's {}", what, e);
-				handBack(() -> report.send(new Outcome("Couldn't read your " + what, ChatApi.ToolResult.error(FAILED))));
+				handBack(executor, () -> report.send(failed));
 				return;
 			}
-			handBack(() -> report.write(what, () ->
+			handBack(executor, () -> report.write(failed, () ->
 			{
 				if (!sharing || !allowed.getAsBoolean())
 				{
@@ -358,7 +328,7 @@ final class GameDataTools implements ChatApi.ToolRunner
 			{
 				limit.cancel(false);
 			}
-			report.send(new Outcome("Couldn't read your " + what, ChatApi.ToolResult.error(FAILED)));
+			report.send(failed);
 		}
 	}
 
@@ -367,80 +337,5 @@ final class GameDataTools implements ChatApi.ToolRunner
 		return new Outcome("Couldn't share your " + what + ": you're not logged in",
 			ChatApi.ToolResult.error("The player isn't logged in, so their " + what + " can't be read. Ask them to log "
 				+ "in first."));
-	}
-
-	/** Off the client thread before the reply carries on. */
-	private void handBack(Runnable r)
-	{
-		try
-		{
-			executor.execute(r);
-		}
-		catch (RuntimeException e)
-		{
-			// RuneLite is closing; the reply won't get far, but it still hears back.
-			r.run();
-		}
-	}
-
-	/** The bank search the model gave, on one line and capped; null for the whole bank. */
-	private static String search(JsonObject input)
-	{
-		JsonElement e = input == null ? null : input.get("search");
-		if (e == null || !e.isJsonPrimitive())
-		{
-			return null;
-		}
-		String s = e.getAsString().replaceAll("[\\s\\p{Cc}]+", " ").trim();
-		if (s.isEmpty())
-		{
-			return null;
-		}
-		return s.length() <= MAX_SEARCH ? s : s.substring(0, MAX_SEARCH).trim();
-	}
-
-	/** One call's ending: its activity line, then its result, together and only once. */
-	private final class Report
-	{
-		private final AtomicBoolean sent = new AtomicBoolean();
-		private final Consumer<ChatApi.ToolResult> done;
-
-		Report(Consumer<ChatApi.ToolResult> done)
-		{
-			this.done = done;
-		}
-
-		/** For an outcome written up later, on another thread: a bug while writing it up still ends the call. */
-		void write(String what, Supplier<Outcome> outcome)
-		{
-			Outcome o;
-			try
-			{
-				o = outcome.get();
-			}
-			catch (RuntimeException e)
-			{
-				log.warn("couldn't write up the player's {}", what, e);
-				o = new Outcome("Couldn't read your " + what, ChatApi.ToolResult.error(FAILED));
-			}
-			send(o);
-		}
-
-		void send(Outcome o)
-		{
-			if (!sent.compareAndSet(false, true))
-			{
-				return;
-			}
-			try
-			{
-				activity.accept(o.line);
-			}
-			catch (RuntimeException e)
-			{
-				log.warn("game data activity not shown", e);
-			}
-			done.accept(o.result);
-		}
 	}
 }

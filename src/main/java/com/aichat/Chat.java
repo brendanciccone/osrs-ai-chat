@@ -133,6 +133,19 @@ class Chat
 		this.name = name;
 	}
 
+	/** The latest message of this kind, or null. */
+	Message last(Role role)
+	{
+		for (int i = messages.size() - 1; i >= 0; i--)
+		{
+			if (messages.get(i).role == role)
+			{
+				return messages.get(i);
+			}
+		}
+		return null;
+	}
+
 	boolean isRunning()
 	{
 		return pending != null;

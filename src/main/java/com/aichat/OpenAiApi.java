@@ -29,6 +29,9 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static com.aichat.ChatApi.count;
+import static com.aichat.ChatApi.object;
+import static com.aichat.ChatApi.string;
 
 /**
  * The Chat Completions API: OpenAI itself (ChatGPT), and the many services that copy it (OpenRouter, Groq, Gemini's
@@ -771,13 +774,13 @@ class OpenAiApi implements ChatApi
 			JsonObject u = object(o, "usage");
 			if (u != null)
 			{
-				long prompt = count(u, "prompt_tokens");
+				long prompt = count(u, "prompt_tokens", 0);
 				JsonObject details = object(u, "prompt_tokens_details");
-				long cached = details == null ? 0 : count(details, "cached_tokens");
+				long cached = details == null ? 0 : count(details, "cached_tokens", 0);
 				usage.input = Math.max(0, prompt - cached);
 				usage.cacheRead = cached;
 				usage.cacheWrite = 0;
-				usage.output = count(u, "completion_tokens");
+				usage.output = count(u, "completion_tokens", 0);
 			}
 			JsonObject choice = firstChoice(o);
 			String f = choice == null ? null : string(choice, "finish_reason");
@@ -1253,23 +1256,5 @@ class OpenAiApi implements ChatApi
 			}
 		}
 		return ip;
-	}
-
-	private static String string(JsonObject o, String key)
-	{
-		JsonElement e = o.get(key);
-		return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
-	}
-
-	private static JsonObject object(JsonObject o, String key)
-	{
-		JsonElement e = o.get(key);
-		return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
-	}
-
-	private static long count(JsonObject o, String key)
-	{
-		JsonElement e = o.get(key);
-		return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsLong() : 0;
 	}
 }

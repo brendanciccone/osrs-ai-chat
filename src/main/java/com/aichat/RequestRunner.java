@@ -139,23 +139,8 @@ final class RequestRunner
 	 */
 	static Chat.Message retryable(Chat chat)
 	{
-		if (chat.isRunning())
-		{
-			return null;
-		}
-		for (int i = chat.messages.size() - 1; i >= 0; i--)
-		{
-			Chat.Message m = chat.messages.get(i);
-			if (m.role == Chat.Role.USER)
-			{
-				return m.unanswered ? m : null;
-			}
-			if (m.role == Chat.Role.ASSISTANT && !m.unfinished)
-			{
-				return null;
-			}
-		}
-		return null;
+		Chat.Message question = chat.isRunning() ? null : questionBefore(chat, chat.messages.size());
+		return question != null && question.unanswered ? question : null;
 	}
 
 	/**
@@ -190,17 +175,17 @@ final class RequestRunner
 		{
 			return null;
 		}
-		Chat.Message question = questionOf(chat, last);
+		Chat.Message question = questionBefore(chat, chat.messages.size() - 1);
 		return question != null && ConversationBuilder.stillSent(question) ? last : null;
 	}
 
 	/**
-	 * The player's message {@code reply} answers: the nearest one before it, with nothing in between but notes, errors
-	 * and what was shown of replies that didn't finish. Null if there's none.
+	 * The player's nearest message before index {@code end}, with nothing in between but notes, errors and what was
+	 * shown of replies that didn't finish. Null if there's none. Before a reply, it's the one that reply answers.
 	 */
-	private static Chat.Message questionOf(Chat chat, Chat.Message reply)
+	private static Chat.Message questionBefore(Chat chat, int end)
 	{
-		for (int i = chat.messages.indexOf(reply) - 1; i >= 0; i--)
+		for (int i = end - 1; i >= 0; i--)
 		{
 			Chat.Message m = chat.messages.get(i);
 			if (m.role == Chat.Role.USER)
@@ -226,7 +211,7 @@ final class RequestRunner
 		{
 			return false;
 		}
-		Chat.Message question = questionOf(chat, reply);
+		Chat.Message question = questionBefore(chat, chat.messages.indexOf(reply));
 		chat.messages.remove(reply);
 		start(new Outgoing(chat, question, setup, false));
 		return true;
@@ -686,14 +671,10 @@ final class RequestRunner
 		String who = chat.answering;
 		cancel(chat);
 		// The unanswered question stays in the transcript but isn't sent again.
-		for (int i = chat.messages.size() - 1; i >= 0; i--)
+		Chat.Message question = chat.last(Chat.Role.USER);
+		if (question != null)
 		{
-			Chat.Message m = chat.messages.get(i);
-			if (m.role == Chat.Role.USER)
-			{
-				m.unanswered = true;
-				break;
-			}
+			question.unanswered = true;
 		}
 		keepUnfinished(chat, who, shown);
 		Chat.Message stopped = new Chat.Message(Chat.Role.NOTE, note);

@@ -8,6 +8,9 @@ import java.awt.RenderingHints;
 import javax.swing.JMenuItem;
 import javax.swing.JTextArea;
 import javax.swing.JToolTip;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.text.JTextComponent;
 import net.runelite.client.ui.ColorScheme;
 
 /**
@@ -46,6 +49,31 @@ final class PanelStyle
 		g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 		g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
 		return g2;
+	}
+
+	/** Runs {@code changed} whenever the text in {@code c} changes. */
+	static void onChange(JTextComponent c, Runnable changed)
+	{
+		c.getDocument().addDocumentListener(new DocumentListener()
+		{
+			@Override
+			public void insertUpdate(DocumentEvent e)
+			{
+				changed.run();
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e)
+			{
+				changed.run();
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e)
+			{
+				changed.run();
+			}
+		});
 	}
 
 	/** A menu item whose words and tooltip are plain text, never HTML. */

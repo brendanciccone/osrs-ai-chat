@@ -4,8 +4,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Locale;
 import net.runelite.api.Experience;
+import static com.aichat.ToolSupport.number;
+import static com.aichat.ToolSupport.property;
+import static com.aichat.ToolSupport.schema;
 
 /**
  * The xp_calculator tool: the XP between two levels, and how many actions that takes. Models get this arithmetic wrong.
@@ -27,17 +29,17 @@ final class XpCalculator
 	static ChatApi.ToolSpec spec()
 	{
 		JsonObject p = new JsonObject();
-		p.add("start_level", LookupTools.property("integer", "The level to start from (1 to " + Experience.MAX_VIRT_LEVEL
+		p.add("start_level", property("integer", "The level to start from (1 to " + Experience.MAX_VIRT_LEVEL
 			+ "), counted from its first XP. Give this or start_xp."));
-		p.add("start_xp", LookupTools.property("integer", "The exact XP to start from, if known; used instead of start_level."));
-		p.add("target_level", LookupTools.property("integer", "The level to reach (1 to " + Experience.MAX_VIRT_LEVEL
+		p.add("start_xp", property("integer", "The exact XP to start from, if known; used instead of start_level."));
+		p.add("target_level", property("integer", "The level to reach (1 to " + Experience.MAX_VIRT_LEVEL
 			+ "; above 99 is virtual). Give this or target_xp."));
-		p.add("target_xp", LookupTools.property("integer", "The XP to reach; used instead of target_level."));
-		p.add("xp_per_action", LookupTools.property("number", "Optional: XP for one action (a kill, a bone, a log), for how "
+		p.add("target_xp", property("integer", "The XP to reach; used instead of target_level."));
+		p.add("xp_per_action", property("number", "Optional: XP for one action (a kill, a bone, a log), for how "
 			+ "many it takes."));
 		return new ChatApi.ToolSpec(XP_CALCULATOR,
 			"Work out the XP needed between two levels or XP amounts in a skill, and how many actions that takes. Use it "
-				+ "instead of doing the sums yourself.", GameDataTools.schema(p));
+				+ "instead of doing the sums yourself.", schema(p));
 	}
 
 	/** A bad number the model gave: the message says what it should be. */
@@ -114,7 +116,7 @@ final class XpCalculator
 
 	private static int whole(JsonObject input, String key, int min, int max) throws BadInput
 	{
-		long n = LookupTools.whole(input, key, NONE);
+		long n = ToolSupport.whole(input, key, NONE);
 		if (n != NONE && (n < min || n > max))
 		{
 			throw new BadInput(key + " must be a whole number from " + min + " to " + max + ".");
@@ -143,10 +145,5 @@ final class XpCalculator
 			// Not a number: said below.
 		}
 		throw new BadInput("xp_per_action must be a number from " + MIN_XP_PER_ACTION + " to " + MAX_XP_PER_ACTION + ".");
-	}
-
-	private static String number(long n)
-	{
-		return String.format(Locale.ROOT, "%,d", n);
 	}
 }
