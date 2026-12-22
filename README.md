@@ -5,7 +5,7 @@
 Chat with Claude, ChatGPT or any OpenAI-compatible model without leaving Old School RuneScape. Ask from a side panel or
 the chatbox, keep playing, and get a notification when the answer is in. Uses your own API key. Free and open source.
 
-![AI Chat in RuneLite, in the Lumbridge Castle courtyard: Claude suggests what to train next in the side panel, and the reply also appears in the game chatbox](assets/screenshot.png)
+![AI Chat in RuneLite, in the Lumbridge Castle courtyard: Claude answers a question about Slayer in the side panel, with a table of Slayer masters and links to the Wiki, and the reply also starts in the game chatbox](assets/screenshot.png)
 
 ## Features
 
