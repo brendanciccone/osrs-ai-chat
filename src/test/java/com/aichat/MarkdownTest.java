@@ -634,33 +634,33 @@ public class MarkdownTest
 		List<String> inputs = new ArrayList<>();
 		inputs.add(reply.toString());
 		// Odd text that would be slow to read with a careless parser (each case is about 200,000 characters).
-		inputs.add(Markdown.repeat('[', 200_000));
-		inputs.add(Markdown.repeat('*', 200_000));
-		inputs.add(Markdown.repeat('`', 200_000));
-		inputs.add(Markdown.repeat('<', 200_000));
-		inputs.add(Markdown.repeat('>', 200_000));
-		inputs.add(Markdown.repeat('#', 200_000));
-		inputs.add(Markdown.repeat('|', 200_000));
-		inputs.add(repeat("*a ", 70_000));
-		inputs.add(repeat("a* ", 70_000));
-		inputs.add(repeat("_a*", 70_000));
-		inputs.add(repeat("*a _b ", 35_000));
-		inputs.add(repeat("**a ", 50_000) + repeat(" a**", 50_000));
-		inputs.add(repeat("``a`", 50_000));
-		inputs.add(repeat("`a``", 50_000));
-		inputs.add(repeat("[a](", 50_000));
-		inputs.add(repeat("[a]", 70_000));
-		inputs.add(repeat("](", 100_000));
-		inputs.add(repeat("http://:", 25_000));
-		inputs.add(repeat("https://x.com/(", 15_000));
-		inputs.add(repeat("<https://x", 20_000));
-		inputs.add(repeat("a\n", 100_000));
-		inputs.add(repeat("> a\n", 50_000));
-		inputs.add(repeat("|a|\n", 50_000));
+		inputs.add("[".repeat(200_000));
+		inputs.add("*".repeat(200_000));
+		inputs.add("`".repeat(200_000));
+		inputs.add("<".repeat(200_000));
+		inputs.add(">".repeat(200_000));
+		inputs.add("#".repeat(200_000));
+		inputs.add("|".repeat(200_000));
+		inputs.add("*a ".repeat(70_000));
+		inputs.add("a* ".repeat(70_000));
+		inputs.add("_a*".repeat(70_000));
+		inputs.add("*a _b ".repeat(35_000));
+		inputs.add("**a ".repeat(50_000) + " a**".repeat(50_000));
+		inputs.add("``a`".repeat(50_000));
+		inputs.add("`a``".repeat(50_000));
+		inputs.add("[a](".repeat(50_000));
+		inputs.add("[a]".repeat(70_000));
+		inputs.add("](".repeat(100_000));
+		inputs.add("http://:".repeat(25_000));
+		inputs.add("https://x.com/(".repeat(15_000));
+		inputs.add("<https://x".repeat(20_000));
+		inputs.add("a\n".repeat(100_000));
+		inputs.add("> a\n".repeat(50_000));
+		inputs.add("|a|\n".repeat(50_000));
 		StringBuilder nested = new StringBuilder();
 		for (int i = 0; i < 1000; i++)
 		{
-			nested.append(Markdown.repeat(' ', 2 * i)).append("- item\n");
+			nested.append(" ".repeat(2 * i)).append("- item\n");
 		}
 		inputs.add(nested.toString());
 
@@ -675,15 +675,5 @@ public class MarkdownTest
 		}
 		long total = (System.nanoTime() - started) / 1_000_000;
 		assertTrue("took " + total + "ms in all", total < 10_000);
-	}
-
-	private static String repeat(String s, int times)
-	{
-		StringBuilder out = new StringBuilder(s.length() * times);
-		for (int i = 0; i < times; i++)
-		{
-			out.append(s);
-		}
-		return out.toString();
 	}
 }

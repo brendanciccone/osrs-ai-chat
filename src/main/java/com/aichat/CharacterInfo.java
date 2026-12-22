@@ -32,6 +32,21 @@ final class CharacterInfo
 		}
 		List<String> done = new ArrayList<>();
 		List<String> started = new ArrayList<>();
+		readQuests(client, done, started);
+		return format(me.getName(), accountType(client.getVarbitValue(VarbitID.IRONMAN)), me.getCombatLevel(),
+			client.getTotalLevel(), levels, client.getVarpValue(VarPlayerID.QP), done, started);
+	}
+
+	/** Client thread only: runs a game script for each quest. */
+	static List<String> questsInProgress(Client client)
+	{
+		List<String> started = new ArrayList<>();
+		readQuests(client, new ArrayList<>(), started);
+		return started;
+	}
+
+	private static void readQuests(Client client, List<String> done, List<String> started)
+	{
 		for (Quest q : Quest.values())
 		{
 			QuestState state = q.getState(client);
@@ -44,8 +59,6 @@ final class CharacterInfo
 				started.add(q.getName());
 			}
 		}
-		return format(me.getName(), accountType(client.getVarbitValue(VarbitID.IRONMAN)), me.getCombatLevel(),
-			client.getTotalLevel(), levels, client.getVarpValue(VarPlayerID.QP), done, started);
 	}
 
 	/**

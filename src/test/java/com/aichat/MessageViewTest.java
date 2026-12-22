@@ -223,7 +223,7 @@ public class MessageViewTest
 			assertTrue(line > 0);
 
 			MessageView v = new MessageView();
-			v.setMarkdown("https://oldschool.runescape.wiki/w/" + Markdown.repeat('A', 300));
+			v.setMarkdown("https://oldschool.runescape.wiki/w/" + "A".repeat(300));
 			assertTrue(StackLayout.heightFor(v, 150) >= 3 * line);
 			assertEquals(150, v.getPreferredSize().width);
 		});

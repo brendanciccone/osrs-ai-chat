@@ -3,6 +3,7 @@ package com.aichat;
 import com.google.gson.Gson;
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.StringWriter;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
@@ -146,16 +147,12 @@ final class ChatFile implements ChatSaver.Disk
 
 	private static String read(Filepath file) throws IOException
 	{
-		StringBuilder sb = new StringBuilder();
-		char[] buffer = new char[8192];
+		StringWriter out = new StringWriter();
 		try (BufferedReader r = file.openBufferedReader())
 		{
-			for (int n; (n = r.read(buffer)) > 0; )
-			{
-				sb.append(buffer, 0, n);
-			}
+			r.transferTo(out);
 		}
-		return sb.toString();
+		return out.toString();
 	}
 
 	/**

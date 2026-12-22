@@ -73,6 +73,8 @@ class Chat
 	 * the chat. In memory only: never saved or sent.
 	 */
 	String draft;
+	/** The question "Ask AI" last wrote in this chat's box: untouched, the next one takes its place. In memory only. */
+	String asked;
 	final List<Message> messages = new ArrayList<>();
 	/**
 	 * What the oldest messages were summarised to, sent instead of them (see {@link ConversationBuilder}); null until a
@@ -126,6 +128,19 @@ class Chat
 	{
 		this.id = id;
 		this.name = name;
+	}
+
+	/** The latest message of this kind, or null. */
+	Message last(Role role)
+	{
+		for (int i = messages.size() - 1; i >= 0; i--)
+		{
+			if (messages.get(i).role == role)
+			{
+				return messages.get(i);
+			}
+		}
+		return null;
 	}
 
 	boolean isRunning()

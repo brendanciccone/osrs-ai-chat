@@ -213,6 +213,12 @@ public class RequestRunnerTest
 		}
 
 		@Override
+		public List<GameData.Offer> offers()
+		{
+			return Collections.emptyList();
+		}
+
+		@Override
 		public GameData.SlayerTask slayerTask()
 		{
 			return null;
@@ -405,7 +411,7 @@ public class RequestRunnerTest
 		runEdt();
 		host.characterRead.accept(null);
 		runEdt();
-		assertEquals(Arrays.asList("ge_price", "get_equipment", "get_inventory", "get_bank", "get_slayer_task",
+		assertEquals(Arrays.asList("ge_price", "xp_calculator", "get_equipment", "get_inventory", "get_bank", "get_ge_offers", "get_slayer_task",
 			"get_achievement_diaries"), toolNames());
 		assertNotNull(api.last().toolRunner);
 
@@ -413,7 +419,7 @@ public class RequestRunnerTest
 		runEdt();
 		runner.send(chat, "What drops a whip?", setup(false, false, true));
 		runEdt();
-		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price"), toolNames());
+		assertEquals(Arrays.asList("wiki_search", "wiki_page", "ge_price", "xp_calculator"), toolNames());
 	}
 
 	private List<String> toolNames()
@@ -911,6 +917,22 @@ public class RequestRunnerTest
 		assertTrue(question.unanswered);
 		assertEquals(Chat.Role.ERROR, chat.messages.get(chat.messages.size() - 1).role);
 		assertEquals(3, api.sent.size());
+	}
+
+	@Test
+	public void aChatTooLongToSummariseIsAnErrorAfterOneMoreTry()
+	{
+		history(3);
+		send("Q4");
+		// The question, its summary, and the question again without one.
+		for (int i = 0; i < 3; i++)
+		{
+			api.listener().onError(ChatApi.tooLong("claude-opus-5-5", ""));
+			runEdt();
+		}
+		assertEquals(3, api.sent.size());
+		assertFalse(chat.isRunning());
+		assertEquals(Chat.Role.ERROR, chat.messages.get(chat.messages.size() - 1).role);
 	}
 
 	@Test

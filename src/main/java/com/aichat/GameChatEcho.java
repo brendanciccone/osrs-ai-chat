@@ -222,14 +222,7 @@ final class GameChatEcho
 	/** Escaped punctuation as stand-ins, without its backslashes. */
 	private static String escape(String s)
 	{
-		Matcher m = ESCAPED.matcher(s);
-		StringBuffer out = new StringBuffer();
-		while (m.find())
-		{
-			m.appendReplacement(out, String.valueOf((char) (STAND_IN + m.group(1).charAt(0))));
-		}
-		m.appendTail(out);
-		return out.toString();
+		return ESCAPED.matcher(s).replaceAll(m -> String.valueOf((char) (STAND_IN + m.group(1).charAt(0))));
 	}
 
 	/** The escaped characters back in place of their stand-ins. */
@@ -247,15 +240,11 @@ final class GameChatEcho
 	/** [text](url) as its text, or as the address when there's no text. */
 	private static String links(String s)
 	{
-		Matcher m = LINK.matcher(s);
-		StringBuffer out = new StringBuffer();
-		while (m.find())
+		return LINK.matcher(s).replaceAll(m ->
 		{
 			String text = m.group(1).trim();
-			m.appendReplacement(out, Matcher.quoteReplacement(text.isEmpty() ? m.group(2) : text));
-		}
-		m.appendTail(out);
-		return out.toString();
+			return Matcher.quoteReplacement(text.isEmpty() ? m.group(2) : text);
+		});
 	}
 
 	/** {@code s} cut to at most {@code max} characters, at a space if there's one in the second half. */

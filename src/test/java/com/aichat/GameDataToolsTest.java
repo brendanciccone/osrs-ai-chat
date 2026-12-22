@@ -13,6 +13,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import net.runelite.api.GrandExchangeOfferState;
 import org.junit.After;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
@@ -90,6 +91,14 @@ public class GameDataToolsTest
 		}
 
 		@Override
+		public List<GameData.Offer> offers()
+		{
+			read();
+			return Collections.singletonList(new GameData.Offer(GrandExchangeOfferState.BUYING, "Abyssal whip", 3, 10,
+				1_400_000, 1_402_330));
+		}
+
+		@Override
 		public GameData.SlayerTask slayerTask()
 		{
 			read();
@@ -151,17 +160,17 @@ public class GameDataToolsTest
 	@Test
 	public void offersOnlyWhatTheSettingsShare()
 	{
-		assertEquals(Arrays.asList("get_equipment", "get_inventory", "get_bank", "get_slayer_task", "get_achievement_diaries"),
+		assertEquals(Arrays.asList("get_equipment", "get_inventory", "get_bank", "get_ge_offers", "get_slayer_task", "get_achievement_diaries"),
 			names(tools().specs()));
 		shareCharacter = false;
-		assertEquals(Arrays.asList("get_equipment", "get_inventory", "get_bank"), names(tools().specs()));
+		assertEquals(Arrays.asList("get_equipment", "get_inventory", "get_bank", "get_ge_offers"), names(tools().specs()));
 		shareItems = false;
 		shareCharacter = true;
 		assertEquals(Arrays.asList("get_slayer_task", "get_achievement_diaries"), names(tools().specs()));
 		shareCharacter = false;
 		assertTrue(tools().specs().isEmpty());
 
-		for (String name : Arrays.asList("get_equipment", "get_inventory", "get_bank", "get_slayer_task", "get_achievement_diaries"))
+		for (String name : Arrays.asList("get_equipment", "get_inventory", "get_bank", "get_ge_offers", "get_slayer_task", "get_achievement_diaries"))
 		{
 			assertTrue(name, GameDataTools.handles(name));
 		}
@@ -210,6 +219,19 @@ public class GameDataToolsTest
 		assertEquals(Arrays.asList("Shared your inventory", "Shared your Slayer task", "Shared your achievement diaries"), activity);
 		// The panel knows these lines by how they start (PanelText.summary), and names what was shared over the reply.
 		assertEquals("Shared your inventory, Slayer task and achievement diaries", PanelText.summary(activity).sharing);
+	}
+
+	@Test
+	public void sharesGrandExchangeOffersOnlyWithItems() throws Exception
+	{
+		Ended e = run(tools(), "get_ge_offers", new JsonObject());
+		assertTrue(e.result.content, e.result.content.contains("- Buying Abyssal whip: 3 of 10 so far"));
+		assertEquals(CLIENT_THREAD, game.readOn);
+		shareItems = false;
+		assertTrue(run(tools(), "get_ge_offers", new JsonObject()).result.error);
+		assertEquals(1, game.reads.get());
+		assertEquals(Arrays.asList("Shared your Grand Exchange offers",
+			"Didn't share your Grand Exchange offers: \"" + ITEMS + "\" is off"), activity);
 	}
 
 	@Test

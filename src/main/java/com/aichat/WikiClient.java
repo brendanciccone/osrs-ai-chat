@@ -24,6 +24,8 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static com.aichat.ChatApi.object;
+import static com.aichat.ChatApi.string;
 
 /**
  * The Old School RuneScape Wiki's MediaWiki API: search, and a page's wikitext. Requests go through RuneLite's own HTTP
@@ -364,7 +366,7 @@ final class WikiClient
 			JsonElement parsed = gson.fromJson(text, JsonElement.class);
 			JsonObject o = parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
 			// Errors, a missing page among them, come back as HTTP 200 with an "error" object.
-			error = o == null ? null : object(o, "error");
+			error = object(o, "error");
 			if (o != null && error == null)
 			{
 				result = read.apply(o);
@@ -436,15 +438,15 @@ final class WikiClient
 			}
 		}
 		JsonObject info = object(query, "searchinfo");
-		String suggestion = info == null ? null : string(info, "suggestion");
+		String suggestion = string(info, "suggestion");
 		return new Search(results, suggestion == null ? null : plainText(suggestion));
 	}
 
 	private static Page page(JsonObject o, int section)
 	{
 		JsonObject parse = object(o, "parse");
-		String title = parse == null ? null : string(parse, "title");
-		String wikitext = parse == null ? null : string(parse, "wikitext");
+		String title = string(parse, "title");
+		String wikitext = string(parse, "wikitext");
 		if (title == null || wikitext == null)
 		{
 			return null;
@@ -702,15 +704,9 @@ final class WikiClient
 	/** Search snippets and headings come as HTML: just their text, on one line. */
 	static String plainText(String html)
 	{
-		String s = TAG.matcher(html).replaceAll("");
-		Matcher m = ENTITY.matcher(s);
-		StringBuffer out = new StringBuffer(s.length());
-		while (m.find())
-		{
-			m.appendReplacement(out, Matcher.quoteReplacement(entity(m.group(1), m.group())));
-		}
-		m.appendTail(out);
-		return SPACES.matcher(out).replaceAll(" ").trim();
+		String s = ENTITY.matcher(TAG.matcher(html).replaceAll(""))
+			.replaceAll(m -> Matcher.quoteReplacement(entity(m.group(1), m.group())));
+		return SPACES.matcher(s).replaceAll(" ").trim();
 	}
 
 	/** The character an HTML entity stands for, or the entity as written if it isn't one of the usual few. */
@@ -758,21 +754,9 @@ final class WikiClient
 		}
 	}
 
-	private static JsonObject object(JsonObject o, String key)
-	{
-		JsonElement e = o.get(key);
-		return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
-	}
-
 	private static JsonArray array(JsonObject o, String key)
 	{
 		JsonElement e = o.get(key);
 		return e != null && e.isJsonArray() ? e.getAsJsonArray() : null;
-	}
-
-	private static String string(JsonObject o, String key)
-	{
-		JsonElement e = o.get(key);
-		return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
 	}
 }

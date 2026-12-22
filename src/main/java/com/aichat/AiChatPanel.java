@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
@@ -33,8 +34,6 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import net.runelite.client.ui.PluginPanel;
 
 /**
@@ -107,6 +106,12 @@ class AiChatPanel extends PluginPanel
 		void testConnection();
 
 		void chooseModel(String model);
+
+		/**
+		 * Reads what {@code starter} can fill in of the player's own, if they share it, and hands {@code done} the starter's
+		 * text with it, later. Never called when there's nothing to fill in.
+		 */
+		void personalise(EmptyChat.Starter starter, Consumer<String> done);
 	}
 
 	private final Host host;
@@ -142,6 +147,8 @@ class AiChatPanel extends PluginPanel
 	private MessageRow.Reply live;
 	/** Scrolls down to the end that are queued and haven't run yet. */
 	private int follows;
+	/** Taken to the end while the panel was closed, when it isn't laid out as it will be: again once it's open. */
+	private boolean endUnseen;
 
 	AiChatPanel(Host host)
 	{
@@ -167,13 +174,13 @@ class AiChatPanel extends PluginPanel
 			}
 
 			@Override
-			public void chooseModel(String model)
+			public void choose(String model)
 			{
 				host.chooseModel(model);
 			}
 
 			@Override
-			public void refreshModels()
+			public void refresh()
 			{
 				host.refreshModels();
 			}
@@ -193,43 +200,30 @@ class AiChatPanel extends PluginPanel
 			public String lastSent()
 			{
 				Chat chat = host.currentChat();
-				for (int i = chat == null ? -1 : chat.messages.size() - 1; i >= 0; i--)
-				{
-					if (chat.messages.get(i).role == Chat.Role.USER)
-					{
-						return chat.messages.get(i).text;
-					}
-				}
-				return null;
+				Chat.Message question = chat == null ? null : chat.last(Chat.Role.USER);
+				return question == null ? null : question.text;
 			}
 		});
 		// Each chat keeps what's typed in it until it's sent, kept up to date as it's typed.
-		composer.input.getDocument().addDocumentListener(new DocumentListener()
-		{
-			@Override
-			public void insertUpdate(DocumentEvent e)
-			{
-				keepDraft();
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e)
-			{
-				keepDraft();
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e)
-			{
-				keepDraft();
-			}
-		});
+		PanelStyle.onChange(composer.input, this::keepDraft);
 		// Esc stops the reply on its way wherever the focus is in the panel, unless something in it takes Esc first
 		// (an open list of chats closes).
 		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "ai-chat-stop");
 		getActionMap().put("ai-chat-stop", composer.escape);
 		// A starter only fills the input box: the player sends it.
-		empty = new EmptyChat(composer::fill);
+		empty = new EmptyChat(starter ->
+		{
+			composer.fill(starter.text);
+			Chat chat = host.currentChat();
+			host.personalise(starter, text ->
+			{
+				// Another chat may hold the same starter by now.
+				if (host.currentChat() == chat)
+				{
+					composer.refill(starter.text, text);
+				}
+			});
+		});
 
 		setLayout(new BorderLayout(0, 8));
 		setBorder(new EmptyBorder(6, 8, 8, 8));
@@ -502,7 +496,8 @@ class AiChatPanel extends PluginPanel
 			// Retry goes on the last message: the error or note after a question that wasn't answered, or the latest
 			// reply, which it writes again.
 			boolean retry = RequestRunner.retryable(chat) != null || RequestRunner.regenerable(chat) != null;
-			Chat.Message latest = latestReply(chat);
+			// Its Copy and Retry always show.
+			Chat.Message latest = chat.last(Chat.Role.ASSISTANT);
 			for (Chat.Message m : chat.messages)
 			{
 				MessageRow row = rows.get(m);
@@ -529,19 +524,6 @@ class AiChatPanel extends PluginPanel
 		{
 			scrollToBottom();
 		}
-	}
-
-	/** The chat's latest reply, whose Copy and Retry always show; null if it has none. */
-	private static Chat.Message latestReply(Chat chat)
-	{
-		for (int i = chat.messages.size() - 1; i >= 0; i--)
-		{
-			if (chat.messages.get(i).role == Chat.Role.ASSISTANT)
-			{
-				return chat.messages.get(i);
-			}
-		}
-		return null;
 	}
 
 	/**
@@ -576,8 +558,19 @@ class AiChatPanel extends PluginPanel
 		return bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - BOTTOM_SLACK;
 	}
 
+	@Override
+	public void onActivate()
+	{
+		if (endUnseen)
+		{
+			// Opening lays the transcript out twice: for its new width, then for the heights that gives its messages.
+			SwingUtilities.invokeLater(() -> SwingUtilities.invokeLater(this::scrollToBottom));
+		}
+	}
+
 	private void scrollToBottom()
 	{
+		endUnseen = !isShowing();
 		// Until it's there, what the transcript grows by isn't the player scrolling up: Jump to the latest message
 		// stays hidden, rather than flash for a frame each time a question is sent or a reply grows by a paragraph.
 		follows++;
@@ -644,6 +637,16 @@ class AiChatPanel extends PluginPanel
 	void focusInput()
 	{
 		composer.input.requestFocusInWindow();
+	}
+
+	/** "Ask AI" on something in the game: goes in the input box, never sent. */
+	void askAbout(String name)
+	{
+		Chat chat = currentChat();
+		if (chat != null)
+		{
+			composer.askAbout(name, chat);
+		}
 	}
 
 	/** Put a message that couldn't be sent back in the input box, after anything already there. */

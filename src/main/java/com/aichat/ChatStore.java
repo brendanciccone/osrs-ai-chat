@@ -95,7 +95,7 @@ final class ChatStore
 				sm.who = m.who;
 				sm.context = m.context;
 				// A question still waiting when RuneLite closes won't be answered.
-				sm.unanswered = m.unanswered || c.isRunning() && m.role == Chat.Role.USER && m == lastUserMessage(c);
+				sm.unanswered = m.unanswered || c.isRunning() && m.role == Chat.Role.USER && m == c.last(Chat.Role.USER);
 				sm.unfinished = m.unfinished;
 				sm.summarized = m.summarized;
 				sm.activity = m.activity == null || m.activity.isEmpty() ? null : new ArrayList<>(m.activity);
@@ -241,18 +241,6 @@ final class ChatStore
 			if (r.name().equals(name))
 			{
 				return r;
-			}
-		}
-		return null;
-	}
-
-	private static Chat.Message lastUserMessage(Chat c)
-	{
-		for (int i = c.messages.size() - 1; i >= 0; i--)
-		{
-			if (c.messages.get(i).role == Chat.Role.USER)
-			{
-				return c.messages.get(i);
 			}
 		}
 		return null;

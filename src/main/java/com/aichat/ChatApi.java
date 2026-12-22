@@ -641,6 +641,26 @@ interface ChatApi
 		return gson.fromJson(json, type);
 	}
 
+	// A field of o, or null (for a count, otherwise) when it's missing or isn't one.
+
+	static JsonObject object(JsonObject o, String key)
+	{
+		JsonElement e = o == null ? null : o.get(key);
+		return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
+	}
+
+	static String string(JsonObject o, String key)
+	{
+		JsonElement e = o == null ? null : o.get(key);
+		return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
+	}
+
+	static long count(JsonObject o, String key, long otherwise)
+	{
+		JsonElement e = o.get(key);
+		return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsLong() : otherwise;
+	}
+
 	/**
 	 * Whether {@code json} might nest arrays and objects deeper than {@link #MAX_JSON_DEPTH}. Brackets inside strings
 	 * don't count. Gson also reads text that isn't plain JSON (single quotes, bare words, comments), and in that the

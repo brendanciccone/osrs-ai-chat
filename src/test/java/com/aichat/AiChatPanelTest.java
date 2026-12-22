@@ -17,6 +17,8 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.swing.Action;
 import javax.swing.JComponent;
 import javax.swing.JMenuItem;
@@ -61,6 +63,9 @@ public class AiChatPanelTest
 		int stops;
 		int refreshes;
 		boolean accept = true;
+		/** What a starter is filled in with, or null. */
+		String personal;
+		Consumer<String> personalising;
 
 		FakeHost()
 		{
@@ -187,6 +192,16 @@ public class AiChatPanelTest
 		public void chooseModel(String model)
 		{
 			chosen.add(model);
+		}
+
+		@Override
+		public void personalise(EmptyChat.Starter starter, Consumer<String> done)
+		{
+			personalising = done;
+			if (personal != null)
+			{
+				done.accept(personal);
+			}
 		}
 	}
 
@@ -496,18 +511,24 @@ public class AiChatPanelTest
 		});
 	}
 
+	/** Several times the panel's height. */
+	private void longChat()
+	{
+		for (int i = 0; i < 12; i++)
+		{
+			add(Chat.Role.USER, "Question " + i + ", long enough to wrap onto a second line in the narrow panel");
+			add(Chat.Role.ASSISTANT, "Answer " + i + ", long enough to wrap onto a second line in the narrow panel, "
+				+ "and onto a third one too.");
+		}
+	}
+
 	@Test
 	public void jumpToTheLatestShowsWhileThePlayerIsntReadingTheEnd() throws Throwable
 	{
 		AiChatPanel[] made = new AiChatPanel[1];
 		onEdt(() ->
 		{
-			for (int i = 0; i < 12; i++)
-			{
-				add(Chat.Role.USER, "Question " + i + ", long enough to wrap onto a second line in the narrow panel");
-				add(Chat.Role.ASSISTANT, "Answer " + i + ", long enough to wrap onto a second line in the narrow panel, "
-					+ "and onto a third one too.");
-			}
+			longChat();
 			made[0] = new AiChatPanel(host);
 			made[0].setSize(225, 400);
 			layOut(made[0]);
@@ -550,6 +571,41 @@ public class AiChatPanelTest
 			assertEquals("followed", bar.getMaximum(), bar.getValue() + bar.getVisibleAmount());
 			assertFalse(panel.jump.isVisible());
 		});
+	}
+
+	@Test
+	public void aChatThatCameWhileThePanelWasClosedOpensAtItsEnd() throws Throwable
+	{
+		Relayout relayout = new Relayout();
+		AiChatPanel[] made = new AiChatPanel[1];
+		onEdt(() ->
+		{
+			made[0] = new AiChatPanel(host);
+			// The saved chats, read after the panel was made.
+			longChat();
+			made[0].refreshAll();
+		});
+		try
+		{
+			// RuneLite says the panel is open before it's laid out, and its new width then asks for a second layout.
+			edit(() ->
+			{
+				relayout.install(made[0]);
+				made[0].onActivate();
+				made[0].setSize(225, 400);
+				made[0].composer.revalidate();
+			});
+			onEdt(() ->
+			{
+				JScrollBar bar = made[0].transcriptScroll.getVerticalScrollBar();
+				assertTrue("the chat is longer than the panel", bar.getMaximum() > 2 * bar.getVisibleAmount());
+				assertEquals(bar.getMaximum(), bar.getValue() + bar.getVisibleAmount());
+			});
+		}
+		finally
+		{
+			onEdt(relayout::uninstall);
+		}
 	}
 
 	@Test
@@ -839,6 +895,104 @@ public class AiChatPanelTest
 	}
 
 	@Test
+	public void startersTakeThePlayersOwnTaskUnlessTheyveTypedMeanwhile() throws Throwable
+	{
+		onEdt(() ->
+		{
+			AiChatPanel panel = new AiChatPanel(host);
+			host.personal = "Help me plan my Slayer task: Hellhounds, 87 left";
+			panel.empty.chips.get(2).doClick();
+			assertEquals(host.personal, panel.composer.input.getText());
+			assertEquals(host.personal.length(), panel.composer.input.getCaretPosition());
+			// The game answered after the player went on typing: theirs stays.
+			panel.composer.input.setText("Help me plan my Slayer task: dust devils");
+			host.personalising.accept(host.personal);
+			assertEquals("Help me plan my Slayer task: dust devils", panel.composer.input.getText());
+			assertTrue(host.sent.isEmpty());
+		});
+	}
+
+	@Test
+	public void aLateStarterStaysOutOfAnotherChat() throws Throwable
+	{
+		onEdt(() ->
+		{
+			AiChatPanel panel = new AiChatPanel(host);
+			EmptyChat.Starter starter = EmptyChat.STARTERS.get(2);
+			panel.empty.chips.get(2).doClick();
+			// The other chat holds the same starter when the game answers.
+			host.current = new Chat("Chat 2");
+			host.current.draft = starter.text;
+			host.chats.add(host.current);
+			panel.refreshAll();
+			host.personalising.accept("Help me plan my Slayer task: Hellhounds, 87 left");
+			assertEquals(starter.text, panel.composer.input.getText());
+		});
+	}
+
+	@Test
+	public void startersNameTheTaskAndTheQuests()
+	{
+		assertEquals("Help me plan my Slayer task: Hellhounds, 87 left",
+			EmptyChat.slayerText(new GameData.SlayerTask("Hellhounds", 87, 150, null, 0, 0)));
+		assertEquals("Help me plan my Slayer task: Hellhounds, 87 left, in Taverley Dungeon",
+			EmptyChat.slayerText(new GameData.SlayerTask("Hellhounds", 87, 150, "Taverley Dungeon", 0, 0)));
+		assertNull(EmptyChat.slayerText(new GameData.SlayerTask(null, 0, 0, null, 0, 0)));
+		assertNull("a task with no name", EmptyChat.slayerText(new GameData.SlayerTask(null, 12, 40, null, 0, 0)));
+		assertNull(EmptyChat.questText(Collections.emptyList()));
+		assertEquals("Help me with the quest Dragon Slayer II", EmptyChat.questText(Arrays.asList("Dragon Slayer II")));
+		assertEquals("Help me with one of my quests: A, B or C", EmptyChat.questText(Arrays.asList("A", "B", "C")));
+		assertNull("too many to name", EmptyChat.questText(Arrays.asList("A", "B", "C", "D")));
+		assertEquals(Arrays.asList(null, null, EmptyChat.Detail.SLAYER_TASK, EmptyChat.Detail.QUESTS),
+			EmptyChat.STARTERS.stream().map(s -> s.detail).collect(Collectors.toList()));
+	}
+
+	@Test
+	public void askAiKeepsWhatThePlayerTyped() throws Throwable
+	{
+		onEdt(() ->
+		{
+			AiChatPanel panel = new AiChatPanel(host);
+			panel.askAbout("Abyssal whip");
+			assertEquals("Tell me about Abyssal whip", panel.composer.input.getText());
+			// Untouched: the next thing takes its place.
+			panel.askAbout("Goblin");
+			assertEquals("Tell me about Goblin", panel.composer.input.getText());
+			// So does one asked in another chat, back in this one.
+			Chat first = host.current;
+			host.current = new Chat("Chat 2");
+			host.chats.add(host.current);
+			panel.refreshAll();
+			panel.askAbout("Cow");
+			// The player's own words, though Ask AI wrote the same in the first chat.
+			panel.composer.input.setText("Tell me about Goblin");
+			panel.askAbout("Cow");
+			assertEquals("Tell me about Goblin Cow", panel.composer.input.getText());
+			host.current = first;
+			panel.refreshAll();
+			assertEquals("Tell me about Goblin", panel.composer.input.getText());
+			panel.askAbout("Rat");
+			assertEquals("Tell me about Rat", panel.composer.input.getText());
+			panel.composer.input.setText("Is it worth upgrading from");
+			panel.askAbout("Abyssal whip");
+			assertEquals("Is it worth upgrading from Abyssal whip", panel.composer.input.getText());
+			assertTrue("never sent", host.sent.isEmpty());
+		});
+	}
+
+	/** Whether the player sees Retry on this row. */
+	private static boolean showsRetry(MessageRow row)
+	{
+		if (row instanceof MessageRow.Reply)
+		{
+			MessageRow.ActionBar actions = ((MessageRow.Reply) row).actions;
+			return actions.isVisible() && actions.retry.isVisible();
+		}
+		return (row instanceof MessageRow.Problem ? ((MessageRow.Problem) row).retry : ((MessageRow.Note) row).retry)
+			.getParent().isVisible();
+	}
+
+	@Test
 	public void retryWritesAgainOnlyTheLatestReply() throws Throwable
 	{
 		onEdt(() ->
@@ -848,8 +1002,8 @@ public class AiChatPanelTest
 			add(Chat.Role.USER, "Q2");
 			Chat.Message a2 = add(Chat.Role.ASSISTANT, "A2");
 			AiChatPanel panel = new AiChatPanel(host);
-			assertTrue(panel.row(a2).offersRetry());
-			assertFalse("never an older reply", panel.row(a1).offersRetry());
+			assertTrue(showsRetry(panel.row(a2)));
+			assertFalse("never an older reply", showsRetry(panel.row(a1)));
 
 			MessageRow.Reply latest = (MessageRow.Reply) panel.row(a2);
 			latest.actions.retry.doClick();
@@ -860,8 +1014,8 @@ public class AiChatPanelTest
 			q3.unanswered = true;
 			Chat.Message error = add(Chat.Role.ERROR, "Couldn't reach Anthropic.");
 			panel.refreshAll();
-			assertFalse(panel.row(a2).offersRetry());
-			assertTrue(panel.row(error).offersRetry());
+			assertFalse(showsRetry(panel.row(a2)));
+			assertTrue(showsRetry(panel.row(error)));
 			((MessageRow.Problem) panel.row(error)).retry.doClick();
 			assertSame(error, host.retried.get(1));
 
@@ -869,14 +1023,14 @@ public class AiChatPanelTest
 			host.current.messages.remove(error);
 			Chat.Message stopped = add(Chat.Role.NOTE, "Stopped.");
 			panel.refreshAll();
-			assertTrue(panel.row(stopped).offersRetry());
+			assertTrue(showsRetry(panel.row(stopped)));
 
 			// Nothing while a reply is on its way.
 			host.current.messages.remove(stopped);
 			host.current.messages.remove(q3);
 			host.current.pending = new ChatApi.Pending();
 			panel.refreshAll();
-			assertFalse(panel.row(a2).offersRetry());
+			assertFalse(showsRetry(panel.row(a2)));
 		});
 	}
 
@@ -892,24 +1046,22 @@ public class AiChatPanelTest
 			AiChatPanel panel = new AiChatPanel(host);
 			MessageRow.Reply older = (MessageRow.Reply) panel.row(a1);
 			MessageRow.Reply latest = (MessageRow.Reply) panel.row(a2);
-			assertTrue(latest.actions.isShown());
 			assertTrue(latest.actions.copy.isVisible());
-			assertFalse(older.actions.isShown());
+			assertFalse(older.actions.copy.isVisible());
 			int height = older.actions.getPreferredSize().height;
 			assertTrue("its place is kept", height > 0);
 
 			older.setSize(200, 100);
 			older.dispatchEvent(new MouseEvent(older, MouseEvent.MOUSE_ENTERED, 0, 0, 10, 10, 0, false));
-			assertTrue(older.actions.isShown());
 			assertTrue(older.actions.copy.isVisible());
 			assertFalse("Copy, but no Retry on an older reply", older.actions.retry.isVisible());
 			assertEquals("the transcript doesn't jump", height, older.actions.getPreferredSize().height);
 			// Over a part of the row is still over the row.
 			older.body.setBounds(0, 0, 200, 20);
 			older.body.dispatchEvent(new MouseEvent(older.body, MouseEvent.MOUSE_EXITED, 0, 0, 10, 30, 0, false));
-			assertTrue(older.actions.isShown());
+			assertTrue(older.actions.copy.isVisible());
 			older.dispatchEvent(new MouseEvent(older, MouseEvent.MOUSE_EXITED, 0, 0, 10, 300, 0, false));
-			assertFalse(older.actions.isShown());
+			assertFalse(older.actions.copy.isVisible());
 
 			// Who answered and when, in the tooltip rather than a header line.
 			assertEquals(PanelText.tooltip(a1), older.body.getToolTipText());

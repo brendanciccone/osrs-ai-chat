@@ -22,6 +22,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.client.Notifier;
@@ -57,7 +58,7 @@ import okhttp3.OkHttpClient;
 	description = "Chat with Claude, ChatGPT or any OpenAI-compatible model from a side panel or ::ai, with your own API key; it can look things up on the OSRS Wiki, and you get notified in game when it replies",
 	tags = {"claude", "chatgpt", "openai", "anthropic", "ollama", "ai", "llm", "assistant", "chat", "wiki", "notifications"}
 )
-public class AiChatPlugin extends Plugin
+public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 {
 	/** Typed in the chatbox: "::ai what should I train next?". */
 	private static final String PREFIX = "::ai";
@@ -75,11 +76,11 @@ public class AiChatPlugin extends Plugin
 		+ "columns of short cells; wider ones are shown as cards), and a short heading can break up a long guide. "
 		+ "Questions about the game are about Old School RuneScape, not RuneScape 3. Game details such as drop rates, "
 		+ "requirements and prices change, so check them with your tools when you have them (wiki_search and wiki_page "
-		+ "read the OSRS Wiki, ge_price gives Grand Exchange prices from RuneLite) rather than relying on memory. When "
-		+ "you used a Wiki page, link it, as https://oldschool.runescape.wiki/w/Page_name. Without the tools, say when "
-		+ "you're unsure and suggest the OSRS Wiki. Tools that read the player's equipment, inventory, bank, Slayer task "
-		+ "or achievement diaries are only offered when the player has chosen to share those; if you have other tools "
-		+ "but not the one you'd need, say which setting would allow it (\"Share items and gear\" or \"Share "
+		+ "read the OSRS Wiki, ge_price gives Grand Exchange prices from RuneLite) rather than relying on memory, and use "
+		+ "xp_calculator for sums with XP and levels. When you used a Wiki page, link it, as https://oldschool.runescape.wiki/w/Page_name. Without the tools, say when "
+		+ "you're unsure and suggest the OSRS Wiki. Tools that read the player's equipment, inventory, bank, Grand Exchange "
+		+ "offers, Slayer task or achievement diaries are only offered when the player has chosen to share those; if you have "
+		+ "other tools but not the one you'd need, say which setting would allow it (\"Share items and gear\" or \"Share "
 		+ "character details\"). You can't see or control the game otherwise. If the player has chosen to share their character, "
 		+ "their message starts with a [Character: ...] note with details from the game.";
 
@@ -236,7 +237,7 @@ public class AiChatPlugin extends Plugin
 		{
 			current = chats.get(chats.size() - 1);
 		}
-		panel = new AiChatPanel(new Panel());
+		panel = new AiChatPanel(this);
 		listModels();
 		BufferedImage icon = ImageUtil.loadImageResource(AiChatPlugin.class, "icon.png");
 		navButton = NavigationButton.builder()
@@ -328,6 +329,11 @@ public class AiChatPlugin extends Plugin
 		return config.aiRequests() && config.shareItems();
 	}
 
+	private boolean canShareCharacter()
+	{
+		return config.aiRequests() && config.sendCharacter();
+	}
+
 	/** The bank as last seen isn't kept where it can't be shared. Also checked when AI Chat is turned on. */
 	private void forgetBankUnlessShared()
 	{
@@ -342,13 +348,15 @@ public class AiChatPlugin extends Plugin
 	// ------------------------------------------------------------------
 
 	/** What's missing before messages can be sent, or null when the chosen provider is set up. */
-	String setupProblem()
+	@Override
+	public String setupProblem()
 	{
 		return provider.problem();
 	}
 
 	/** What's missing before "Test" can ask the provider, or null: it needs no model, since it's how one is found. */
-	String testProblem()
+	@Override
+	public String testProblem()
 	{
 		return provider.connectionProblem();
 	}
@@ -381,7 +389,8 @@ public class AiChatPlugin extends Plugin
 	 * "Test connection" in the panel's menu: asks the provider which models the key can use, and the banner says what
 	 * that means. Sends nothing while AI requests are off.
 	 */
-	void testConnection()
+	@Override
+	public void testConnection()
 	{
 		ChatApi api = provider.testApi(testHttp, gson, executor, refusedOptions);
 		if (api == null)
@@ -407,7 +416,8 @@ public class AiChatPlugin extends Plugin
 	 * "Refresh list" in the model picker's menu: the list is asked for again, quietly, as the player asked. Never while
 	 * AI requests are off, or before the provider can be reached.
 	 */
-	void refreshModels()
+	@Override
+	public void refreshModels()
 	{
 		if (tester.refresh(testProblem(), provider.connection(),
 			() -> provider.testApi(testHttp, gson, executor, refusedOptions), sortModels()))
@@ -423,7 +433,8 @@ public class AiChatPlugin extends Plugin
 	}
 
 	/** What the latest "Test" says about the setup as it is now, for the banner, or null when there's nothing to say. */
-	ConnectionCheck.Note connectionNote()
+	@Override
+	public ConnectionCheck.Note connectionNote()
 	{
 		if (testProblem() != null)
 		{
@@ -432,8 +443,42 @@ public class AiChatPlugin extends Plugin
 		return tester.note(provider.connection(), provider.service(), provider.model(), provider.keyed(), provider.keyUnchecked());
 	}
 
+	@Override
+	public void dismissNote()
+	{
+		tester.dismiss();
+	}
+
+	/** The model new messages go to, as set for the chosen provider. */
+	@Override
+	public String model()
+	{
+		return provider.model();
+	}
+
+	@Override
+	public List<String> modelChoices()
+	{
+		ConnectionCheck check = tester.check(provider.connection());
+		return ConnectionCheck.choices(provider.model(), check == null ? null : check.models);
+	}
+
+	@Override
+	public String modelTip()
+	{
+		return ConnectionCheck.pickerTip(tester.check(provider.connection()), testProblem(), provider.service(),
+			provider.model());
+	}
+
+	@Override
+	public String modelNote()
+	{
+		return ConnectionCheck.listNote(tester.check(provider.connection()), testProblem(), provider.service());
+	}
+
 	/** The model picker: the provider's model setting becomes {@code model}, as if typed in the settings. */
-	void chooseModel(String model)
+	@Override
+	public void chooseModel(String model)
 	{
 		if (model != null && !model.trim().isEmpty())
 		{
@@ -490,6 +535,29 @@ public class AiChatPlugin extends Plugin
 		return null;
 	}
 
+	/** Client thread. "Ask AI" on what was right-clicked: not while AI requests are off, when there's no one to ask. */
+	@Subscribe
+	public void onMenuOpened(MenuOpened e)
+	{
+		if (config.aiRequests() && config.askMenu())
+		{
+			AskMenu.addTo(client.getMenu(), this::askAbout);
+		}
+	}
+
+	/** Any thread. Opens the panel with a question about {@code name} in the input box: the player sends it. */
+	private void askAbout(String name)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (panel != null)
+			{
+				clientToolbar.openPanel(navButton);
+				panel.askAbout(name);
+			}
+		});
+	}
+
 	private void openAskPrompt()
 	{
 		if (client.getGameState() != GameState.LOGGED_IN)
@@ -544,8 +612,21 @@ public class AiChatPlugin extends Plugin
 	// Chats (EDT)
 	// ------------------------------------------------------------------
 
+	@Override
+	public List<Chat> chats()
+	{
+		return chats;
+	}
+
+	@Override
+	public Chat currentChat()
+	{
+		return current;
+	}
+
 	/** Returns false if the message can't be sent right now; the panel keeps the text. */
-	boolean send(String text)
+	@Override
+	public boolean send(String text)
 	{
 		Chat chat = current;
 		if (chat == null)
@@ -572,7 +653,8 @@ public class AiChatPlugin extends Plugin
 	 * "Retry" on {@code m}, the chat's last message: the question that went unanswered goes again, or, on the latest
 	 * reply, its question is asked again for a new one. With the settings of now.
 	 */
-	void retry(Chat chat, Chat.Message m)
+	@Override
+	public void retry(Chat chat, Chat.Message m)
 	{
 		if (!chats.contains(chat) || chat.isRunning() || chat.messages.isEmpty()
 			|| chat.messages.get(chat.messages.size() - 1) != m)
@@ -617,14 +699,16 @@ public class AiChatPlugin extends Plugin
 		return c;
 	}
 
-	void newChat()
+	@Override
+	public void newChat()
 	{
 		current = addChat();
 		panel.refreshAll();
 		panel.focusInput();
 	}
 
-	void selectChat(Chat chat)
+	@Override
+	public void selectChat(Chat chat)
 	{
 		if (chat != null && chat != current && chats.contains(chat))
 		{
@@ -633,7 +717,8 @@ public class AiChatPlugin extends Plugin
 		}
 	}
 
-	void stop()
+	@Override
+	public void stop()
 	{
 		if (current != null)
 		{
@@ -643,7 +728,8 @@ public class AiChatPlugin extends Plugin
 
 	// These take the chat from where the action started: the selection can change while a dialog is open.
 
-	void renameChat(Chat chat, String name)
+	@Override
+	public void renameChat(Chat chat, String name)
 	{
 		chat.name = name;
 		chat.defaultName = false;
@@ -652,10 +738,17 @@ public class AiChatPlugin extends Plugin
 		panel.refreshAll();
 	}
 
-	void clearChat(Chat chat)
+	@Override
+	public void clearChat(Chat chat)
 	{
 		RequestRunner.cancel(chat);
 		chat.messages.clear();
+		if (!chat.defaultName && !chat.namedByPlayer)
+		{
+			// Named after its first question.
+			chat.name = "Chat " + (++chatCounter);
+			chat.defaultName = true;
+		}
 		chat.summary = null;
 		chat.leftOut = 0;
 		chat.leftOutSummarized = 0;
@@ -664,7 +757,8 @@ public class AiChatPlugin extends Plugin
 		panel.refreshAll();
 	}
 
-	void deleteChat(Chat chat)
+	@Override
+	public void deleteChat(Chat chat)
 	{
 		RequestRunner.cancel(chat);
 		int index = chats.indexOf(chat);
@@ -681,137 +775,44 @@ public class AiChatPlugin extends Plugin
 		panel.refreshAll();
 	}
 
-	/** What {@link AiChatPanel} needs from the plugin. On the EDT. */
-	private final class Panel implements AiChatPanel.Host
+	/** A starter with the player's own Slayer task or quests in it, only with "Share character details". */
+	@Override
+	public void personalise(EmptyChat.Starter starter, Consumer<String> done)
 	{
-		@Override
-		public List<Chat> chats()
+		if (starter.detail == null || !canShareCharacter())
 		{
-			return chats;
+			return;
 		}
-
-		@Override
-		public Chat currentChat()
+		// invokeLater: reading quest states runs a game script, which can't happen inside another one.
+		clientThread.invokeLater(() ->
 		{
-			return current;
-		}
-
-		@Override
-		public String setupProblem()
-		{
-			return AiChatPlugin.this.setupProblem();
-		}
-
-		@Override
-		public String testProblem()
-		{
-			return AiChatPlugin.this.testProblem();
-		}
-
-		@Override
-		public ConnectionCheck.Note connectionNote()
-		{
-			return AiChatPlugin.this.connectionNote();
-		}
-
-		@Override
-		public void dismissNote()
-		{
-			tester.dismiss();
-		}
-
-		/** The model new messages go to, as set for the chosen provider. */
-		@Override
-		public String model()
-		{
-			return provider.model();
-		}
-
-		@Override
-		public List<String> modelChoices()
-		{
-			ConnectionCheck check = tester.check(provider.connection());
-			return ConnectionCheck.choices(provider.model(), check == null ? null : check.models);
-		}
-
-		@Override
-		public String modelTip()
-		{
-			return ConnectionCheck.pickerTip(tester.check(provider.connection()), testProblem(), provider.service(),
-				provider.model());
-		}
-
-		@Override
-		public String modelNote()
-		{
-			return ConnectionCheck.listNote(tester.check(provider.connection()), testProblem(), provider.service());
-		}
-
-		@Override
-		public void refreshModels()
-		{
-			AiChatPlugin.this.refreshModels();
-		}
-
-		@Override
-		public boolean send(String text)
-		{
-			return AiChatPlugin.this.send(text);
-		}
-
-		@Override
-		public void stop()
-		{
-			AiChatPlugin.this.stop();
-		}
-
-		@Override
-		public void retry(Chat chat, Chat.Message m)
-		{
-			AiChatPlugin.this.retry(chat, m);
-		}
-
-		@Override
-		public void newChat()
-		{
-			AiChatPlugin.this.newChat();
-		}
-
-		@Override
-		public void selectChat(Chat chat)
-		{
-			AiChatPlugin.this.selectChat(chat);
-		}
-
-		@Override
-		public void renameChat(Chat chat, String name)
-		{
-			AiChatPlugin.this.renameChat(chat, name);
-		}
-
-		@Override
-		public void clearChat(Chat chat)
-		{
-			AiChatPlugin.this.clearChat(chat);
-		}
-
-		@Override
-		public void deleteChat(Chat chat)
-		{
-			AiChatPlugin.this.deleteChat(chat);
-		}
-
-		@Override
-		public void testConnection()
-		{
-			AiChatPlugin.this.testConnection();
-		}
-
-		@Override
-		public void chooseModel(String model)
-		{
-			AiChatPlugin.this.chooseModel(model);
-		}
+			String text = null;
+			try
+			{
+				// The setting is asked again here and below: it can be turned off meanwhile.
+				if (canShareCharacter() && client.getGameState() == GameState.LOGGED_IN)
+				{
+					text = starter.detail == EmptyChat.Detail.SLAYER_TASK ? EmptyChat.slayerText(gameData.slayerTask())
+						: EmptyChat.questText(CharacterInfo.questsInProgress(client));
+				}
+			}
+			catch (RuntimeException e)
+			{
+				// The plain starter is in the box already.
+				log.debug("couldn't fill in a starter", e);
+			}
+			if (text != null)
+			{
+				String filled = text;
+				SwingUtilities.invokeLater(() ->
+				{
+					if (canShareCharacter())
+					{
+						done.accept(filled);
+					}
+				});
+			}
+		});
 	}
 
 	/** What {@link RequestRunner} needs from the plugin. Everything but the tools' callbacks runs on the EDT. */
@@ -826,7 +827,7 @@ public class AiChatPlugin extends Plugin
 		@Override
 		public boolean shareCharacter()
 		{
-			return config.aiRequests() && config.sendCharacter();
+			return canShareCharacter();
 		}
 
 		@Override

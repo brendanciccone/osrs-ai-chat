@@ -154,7 +154,7 @@ class Markdown
 				boolean list = isItem(previous) && (isItem(b) || b.depth > 0);
 				out.append(list ? "\n" : "\n\n");
 			}
-			String indent = repeat(' ', 2 * b.depth);
+			String indent = " ".repeat(2 * b.depth);
 			switch (b.kind)
 			{
 				case BULLET:
@@ -162,7 +162,7 @@ class Markdown
 					break;
 				case NUMBERED:
 					String marker = b.number + ". ";
-					appendIndented(out, indent + marker, indent + repeat(' ', marker.length()), plainText(b.spans, true));
+					appendIndented(out, indent + marker, indent + " ".repeat(marker.length()), plainText(b.spans, true));
 					break;
 				case QUOTE:
 					appendIndented(out, indent + "> ", indent + "> ", plainText(b.spans, true));
@@ -229,7 +229,7 @@ class Markdown
 			out.add(line.toString().stripTrailing());
 			if (r == 0)
 			{
-				out.add(lineUp ? rule(width) : repeat('-', Math.max(1, out.get(0).length())));
+				out.add(lineUp ? rule(width) : "-".repeat(Math.max(1, out.get(0).length())));
 			}
 		}
 		return out;
@@ -268,7 +268,7 @@ class Markdown
 		StringBuilder rule = new StringBuilder();
 		for (int c = 0; c < width.length; c++)
 		{
-			rule.append(c > 0 ? "-+-" : "").append(repeat('-', width[c]));
+			rule.append(c > 0 ? "-+-" : "").append("-".repeat(width[c]));
 		}
 		return rule.toString();
 	}
@@ -283,13 +283,13 @@ class Markdown
 		int space = width - s.length();
 		if (align == ALIGN_RIGHT)
 		{
-			return repeat(' ', space) + s;
+			return " ".repeat(space) + s;
 		}
 		if (align == ALIGN_CENTER)
 		{
-			return repeat(' ', space / 2) + s + repeat(' ', space - space / 2);
+			return " ".repeat(space / 2) + s + " ".repeat(space - space / 2);
 		}
-		return s + repeat(' ', space);
+		return s + " ".repeat(space);
 	}
 
 	private static boolean isItem(Block b)
@@ -306,37 +306,32 @@ class Markdown
 		}
 	}
 
-	static String repeat(char c, int n)
-	{
-		if (n <= 0)
-		{
-			return "";
-		}
-		char[] chars = new char[n];
-		Arrays.fill(chars, c);
-		return new String(chars);
-	}
-
 	/** Splits on \n, \r\n and \r alike. */
 	private static List<String> lines(String text)
 	{
-		List<String> out = new ArrayList<>();
-		int start = 0;
-		for (int i = 0; i < text.length(); i++)
+		return Arrays.asList(text.split("\r\n?|\n", -1));
+	}
+
+	/** How many times {@code c} is repeated from {@code from} on. */
+	private static int runLength(String s, int from, char c)
+	{
+		int i = from;
+		while (i < s.length() && s.charAt(i) == c)
 		{
-			char c = text.charAt(i);
-			if (c == '\n' || c == '\r')
-			{
-				out.add(text.substring(start, i));
-				if (c == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n')
-				{
-					i++;
-				}
-				start = i + 1;
-			}
+			i++;
 		}
-		out.add(text.substring(start));
-		return out;
+		return i - from;
+	}
+
+	/** The first index from {@code k} on that isn't a space or a tab. */
+	private static int skipSpaces(String s, int k)
+	{
+		int i = k;
+		while (i < s.length() && (s.charAt(i) == ' ' || s.charAt(i) == '\t'))
+		{
+			i++;
+		}
+		return i;
 	}
 
 	/** Columns of leading whitespace, a tab reaching the next multiple of 4. */
@@ -364,12 +359,7 @@ class Markdown
 
 	private static String stripIndent(String line)
 	{
-		int i = 0;
-		while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t'))
-		{
-			i++;
-		}
-		return line.substring(i);
+		return line.substring(skipSpaces(line, 0));
 	}
 
 	/** Takes up to {@code cols} columns of indentation off the line (code inside a list item), tabs made spaces. */
@@ -397,7 +387,7 @@ class Markdown
 			char c = line.charAt(i);
 			if (c == '\t')
 			{
-				out.append(repeat(' ', 4 - out.length() % 4));
+				out.append(" ".repeat(4 - out.length() % 4));
 			}
 			else
 			{
@@ -519,11 +509,7 @@ class Markdown
 			{
 				return null;
 			}
-			int spaces = 0;
-			while (end + spaces < rest.length() && (rest.charAt(end + spaces) == ' ' || rest.charAt(end + spaces) == '\t'))
-			{
-				spaces++;
-			}
+			int spaces = skipSpaces(rest, end) - end;
 			String content = rest.substring(end + spaces).trim();
 			return new Marker(numbered, number, end + (spaces >= 1 && spaces <= 4 ? spaces : 1), content);
 		}
@@ -780,11 +766,7 @@ class Markdown
 			return null;
 		}
 		char c = rest.charAt(0);
-		int n = 0;
-		while (n < rest.length() && rest.charAt(n) == c)
-		{
-			n++;
-		}
+		int n = runLength(rest, 0, c);
 		// "```js```" on one line is inline code, not a fence.
 		if (n < 3 || (c == '`' && rest.indexOf('`', n) >= 0))
 		{
@@ -795,11 +777,7 @@ class Markdown
 
 	private static boolean closesFence(String rest, char c, int length)
 	{
-		int n = 0;
-		while (n < rest.length() && rest.charAt(n) == c)
-		{
-			n++;
-		}
+		int n = runLength(rest, 0, c);
 		return n >= length && rest.substring(n).isBlank();
 	}
 
@@ -830,11 +808,7 @@ class Markdown
 	/** 1 to 6 for "# Title" to "###### Title", else 0 ("#hashtag" isn't a heading). */
 	private static int headingLevel(String rest)
 	{
-		int n = 0;
-		while (n < rest.length() && rest.charAt(n) == '#')
-		{
-			n++;
-		}
+		int n = runLength(rest, 0, '#');
 		if (n == 0 || n > 6 || (n < rest.length() && rest.charAt(n) != ' ' && rest.charAt(n) != '\t'))
 		{
 			return 0;
@@ -868,11 +842,7 @@ class Markdown
 		int i = 0;
 		while (i < rest.length() && rest.charAt(i) == '>')
 		{
-			i++;
-			while (i < rest.length() && (rest.charAt(i) == ' ' || rest.charAt(i) == '\t'))
-			{
-				i++;
-			}
+			i = skipSpaces(rest, i + 1);
 		}
 		return rest.substring(i).trim();
 	}
@@ -1087,25 +1057,15 @@ class Markdown
 			nodes.add(new Node(type, content, url, nodes.size(), '\0', 0, false, false));
 		}
 
-		private int runLength(int i, char c)
-		{
-			int j = i;
-			while (j < n && s.charAt(j) == c)
-			{
-				j++;
-			}
-			return j - i;
-		}
-
 		/** "`code`" or "``code with ` in it``": the index after it, or -1 if the run of backticks isn't closed. */
 		private int codeSpan(int i)
 		{
-			int run = runLength(i, '`');
+			int run = runLength(s, i, '`');
 			int close = noCloser.get(run) ? -1 : findCloser(i + run, run);
 			if (close < 0)
 			{
 				noCloser.set(run);
-				text.append(repeat('`', run));
+				text.append("`".repeat(run));
 				return i + run;
 			}
 			String code = s.substring(i + run, close).replace('\n', ' ');
@@ -1124,7 +1084,7 @@ class Markdown
 			{
 				if (s.charAt(j) == '`')
 				{
-					int length = runLength(j, '`');
+					int length = runLength(s, j, '`');
 					if (length == run)
 					{
 						return j;
@@ -1163,7 +1123,7 @@ class Markdown
 				return -1;
 			}
 			String label = s.substring(i + 1, j);
-			int k = skipSpaces(j + 2);
+			int k = skipSpaces(s, j + 2);
 			String dest;
 			if (k < n && s.charAt(k) == '<')
 			{
@@ -1216,7 +1176,7 @@ class Markdown
 				}
 				dest = d.toString();
 			}
-			k = skipSpaces(k);
+			k = skipSpaces(s, k);
 			if (k < n && (s.charAt(k) == '"' || s.charAt(k) == '\'' || (s.charAt(k) == '(' && k > 0 && s.charAt(k - 1) <= ' ')))
 			{
 				// A title ("[text](address "title")"), which isn't shown.
@@ -1226,7 +1186,7 @@ class Markdown
 				{
 					return -1;
 				}
-				k = skipSpaces(end + 1);
+				k = skipSpaces(s, end + 1);
 			}
 			if (k >= n || s.charAt(k) != ')')
 			{
@@ -1244,15 +1204,6 @@ class Markdown
 				add(Node.LINK, shown.isBlank() ? url : shown, url);
 			}
 			return k + 1;
-		}
-
-		private int skipSpaces(int k)
-		{
-			while (k < n && (s.charAt(k) == ' ' || s.charAt(k) == '\t'))
-			{
-				k++;
-			}
-			return k;
 		}
 
 		/** "<https://...>": the index after it, or -1. Anything else in angle brackets (HTML) stays text. */
@@ -1351,7 +1302,7 @@ class Markdown
 		private int delimiterRun(int i)
 		{
 			char c = s.charAt(i);
-			int length = runLength(i, c);
+			int length = runLength(s, i, c);
 			char before = i == 0 ? ' ' : s.charAt(i - 1);
 			char after = i + length >= n ? ' ' : s.charAt(i + length);
 			boolean leftFlanking = !isWhitespace(after) && (!isPunctuation(after) || isWhitespace(before) || isPunctuation(before));
@@ -1487,7 +1438,7 @@ class Markdown
 					continue;
 				}
 				// Unpaired "*" and "_" are shown as they are.
-				String t = node.type == Node.DELIMITER ? repeat(node.ch, node.count) : node.text;
+				String t = node.type == Node.DELIMITER ? String.valueOf(node.ch).repeat(node.count) : node.text;
 				if (t.isEmpty())
 				{
 					continue;

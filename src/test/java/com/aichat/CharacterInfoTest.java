@@ -1,7 +1,10 @@
 package com.aichat;
 
+import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.List;
+import net.runelite.api.Client;
+import net.runelite.api.Quest;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -19,6 +22,26 @@ public class CharacterInfoTest
 			+ "Levels: Attack 99, Sailing 1."));
 		assertTrue(s, s.contains("Quests completed (1): Dragon Slayer I."));
 		assertTrue(s, s.endsWith("Quests in progress: none.]"));
+	}
+
+	@Test
+	public void questsInProgressAreTheStartedOnes()
+	{
+		// The game's quest script answers 1 for a quest not started, 2 for a finished one and 0 for the rest.
+		int[] stack = new int[1];
+		Client client = (Client) Proxy.newProxyInstance(Client.class.getClassLoader(), new Class<?>[]{Client.class},
+			(self, method, args) ->
+			{
+				if ("getIntStack".equals(method.getName()))
+				{
+					return stack;
+				}
+				assertEquals("runScript", method.getName());
+				int quest = (int) ((Object[]) args[0])[1];
+				stack[0] = quest == Quest.COOKS_ASSISTANT.getId() ? 0 : quest == Quest.DRAGON_SLAYER_I.getId() ? 2 : 1;
+				return null;
+			});
+		assertEquals(List.of("Cook's Assistant"), CharacterInfo.questsInProgress(client));
 	}
 
 	@Test

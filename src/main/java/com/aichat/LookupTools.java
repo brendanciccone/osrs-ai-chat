@@ -1,7 +1,5 @@
 package com.aichat;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,6 +21,15 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.game.ItemManager;
 import net.runelite.http.api.item.ItemPrice;
 import okhttp3.HttpUrl;
+import com.aichat.ToolSupport.Outcome;
+import com.aichat.ToolSupport.Report;
+import static com.aichat.ToolSupport.gp;
+import static com.aichat.ToolSupport.handBack;
+import static com.aichat.ToolSupport.number;
+import static com.aichat.ToolSupport.property;
+import static com.aichat.ToolSupport.schema;
+import static com.aichat.ToolSupport.text;
+import static com.aichat.ToolSupport.whole;
 
 /**
  * The look-ups the model can call while answering: the OSRS Wiki (search, read a page) and RuneLite's own Grand
@@ -54,7 +61,6 @@ final class LookupTools implements ChatApi.ToolRunner
 	/** The Wiki takes at most 300 characters of search, and titles are at most 255. */
 	private static final int MAX_QUERY = 200;
 	private static final int MAX_TITLE = 255;
-	private static final long NOT_A_NUMBER = Long.MIN_VALUE;
 	private static final String TRY_AGAIN = " Try again, or answer without the Wiki and say so.";
 	private static final String FAILED = "That look-up failed inside AI Chat. Answer without it.";
 	/** A wikitext heading on its own line: "== Drops ==". */
@@ -143,29 +149,10 @@ final class LookupTools implements ChatApi.ToolRunner
 		return specs;
 	}
 
-	private static JsonObject property(String type, String description)
-	{
-		JsonObject p = new JsonObject();
-		p.addProperty("type", type);
-		p.addProperty("description", description);
-		return p;
-	}
-
-	private static JsonObject schema(JsonObject properties, String required)
-	{
-		JsonObject s = new JsonObject();
-		s.addProperty("type", "object");
-		s.add("properties", properties);
-		JsonArray r = new JsonArray();
-		r.add(required);
-		s.add("required", r);
-		return s;
-	}
-
 	@Override
 	public void run(String name, JsonObject input, Consumer<ChatApi.ToolResult> done)
 	{
-		Report report = new Report(done);
+		Report report = new Report(activity, done);
 		try
 		{
 			if (WIKI_SEARCH.equals(name))
@@ -194,58 +181,11 @@ final class LookupTools implements ChatApi.ToolRunner
 		}
 	}
 
-	/**
-	 * One call's ending: its activity line, then its result, together and only once. No line for a look-up that wasn't
-	 * made because its reply had stopped: there's nothing to list.
-	 */
-	private final class Report
+	/** The look-up went through: the line says so even if a bug keeps its text from being written. */
+	private static void write(Report report, String line, Supplier<String> text)
 	{
-		private final AtomicBoolean sent = new AtomicBoolean();
-		private final Consumer<ChatApi.ToolResult> done;
-
-		Report(Consumer<ChatApi.ToolResult> done)
-		{
-			this.done = done;
-		}
-
-		/**
-		 * For a result written later, on another thread: a bug while writing it still ends the call, instead of leaving
-		 * the reply waiting for it.
-		 */
-		void write(String line, Supplier<ChatApi.ToolResult> result)
-		{
-			ChatApi.ToolResult r;
-			try
-			{
-				r = result.get();
-			}
-			catch (RuntimeException e)
-			{
-				log.warn("look-up result not written", e);
-				r = ChatApi.ToolResult.error(FAILED);
-			}
-			send(line, r);
-		}
-
-		void send(String line, ChatApi.ToolResult result)
-		{
-			if (!sent.compareAndSet(false, true))
-			{
-				return;
-			}
-			try
-			{
-				if (line != null)
-				{
-					activity.accept(line);
-				}
-			}
-			catch (RuntimeException e)
-			{
-				log.warn("look-up activity not shown", e);
-			}
-			done.accept(result);
-		}
+		report.write(new Outcome(line, ChatApi.ToolResult.error(FAILED)),
+			() -> new Outcome(line, ChatApi.ToolResult.ok(text.get())));
 	}
 
 	private void wikiSearch(JsonObject input, Report report)
@@ -267,7 +207,7 @@ final class LookupTools implements ChatApi.ToolRunner
 			@Override
 			public void onResult(WikiClient.Search search)
 			{
-				report.write(SEARCHED_WIKI + quote(query), () -> ChatApi.ToolResult.ok(searchText(query, search)));
+				write(report, SEARCHED_WIKI + quote(query), () -> searchText(query, search));
 			}
 
 			@Override
@@ -307,8 +247,7 @@ final class LookupTools implements ChatApi.ToolRunner
 			@Override
 			public void onResult(WikiClient.Page page)
 			{
-				report.write(READ_WIKI_PAGE + quote(page.title) + sectionName(page, part),
-					() -> ChatApi.ToolResult.ok(pageText(page, part)));
+				write(report, READ_WIKI_PAGE + quote(page.title) + sectionName(page, part), () -> pageText(page, part));
 			}
 
 			@Override
@@ -536,8 +475,8 @@ final class LookupTools implements ChatApi.ToolRunner
 			each.add(prices.price(p));
 		}
 		String line = CHECKED_GE_PRICE + ChatApi.shorten(best.get(0).getName(), 60);
-		prices.highAlchemy(ids, alch -> report.write(line, () -> ChatApi.ToolResult.ok(
-			priceText(item, best, each, found.size(), alch == null ? Collections.emptyMap() : alch, quantity))));
+		prices.highAlchemy(ids, alch -> write(report, line,
+			() -> priceText(item, best, each, found.size(), alch == null ? Collections.emptyMap() : alch, quantity)));
 	}
 
 	/** RuneLite's matches for the name; "cannonballs" finds Cannonball. */
@@ -633,57 +572,6 @@ final class LookupTools implements ChatApi.ToolRunner
 		return out.toString();
 	}
 
-	private static String gp(long amount)
-	{
-		return number(amount) + " gp";
-	}
-
-	private static String number(long n)
-	{
-		return String.format(Locale.ROOT, "%,d", n);
-	}
-
-	/** A text value the model gave, on one line and capped; null when it's missing or blank. */
-	private static String text(JsonObject input, String key, int max)
-	{
-		JsonElement e = input == null ? null : input.get(key);
-		if (e == null || !e.isJsonPrimitive())
-		{
-			return null;
-		}
-		String s = e.getAsString().replaceAll("[\\s\\p{Cc}]+", " ").trim();
-		if (s.isEmpty())
-		{
-			return null;
-		}
-		return s.length() <= max ? s : s.substring(0, max).trim();
-	}
-
-	/**
-	 * A whole number the model gave (2, 2.0 or "2"), {@code absent} when it gave none (or a blank), and
-	 * {@link #NOT_A_NUMBER} when it isn't one.
-	 */
-	private static long whole(JsonObject input, String key, long absent)
-	{
-		JsonElement e = input == null ? null : input.get(key);
-		if (e == null || e.isJsonNull() || (e.isJsonPrimitive() && e.getAsString().trim().isEmpty()))
-		{
-			return absent;
-		}
-		if (!e.isJsonPrimitive())
-		{
-			return NOT_A_NUMBER;
-		}
-		try
-		{
-			return e.getAsBigDecimal().longValueExact();
-		}
-		catch (NumberFormatException | ArithmeticException ex)
-		{
-			return NOT_A_NUMBER;
-		}
-	}
-
 	private static String quote(String s)
 	{
 		return "\"" + ChatApi.shorten(s, 60) + "\"";
@@ -777,7 +665,7 @@ final class LookupTools implements ChatApi.ToolRunner
 				timeout.cancel(false);
 				if (reported.compareAndSet(false, true))
 				{
-					handBack(done, values);
+					handBack(executor, () -> done.accept(values));
 				}
 			};
 			try
@@ -792,20 +680,6 @@ final class LookupTools implements ChatApi.ToolRunner
 				{
 					done.accept(Collections.emptyMap());
 				}
-			}
-		}
-
-		/** Off the client thread before the reply carries on (formatting, then the next request). */
-		private void handBack(Consumer<Map<Integer, Integer>> done, Map<Integer, Integer> values)
-		{
-			try
-			{
-				executor.execute(() -> done.accept(values));
-			}
-			catch (RuntimeException e)
-			{
-				// RuneLite is closing; the reply won't get far, but it still hears back.
-				done.accept(values);
 			}
 		}
 	}
