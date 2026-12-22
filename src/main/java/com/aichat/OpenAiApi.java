@@ -866,9 +866,9 @@ class OpenAiApi implements ChatApi
 			public void onResponse(Call c, Response response)
 			{
 				String text;
-				try (ResponseBody body = response.body())
+				try
 				{
-					text = body == null ? "" : body.string().trim();
+					text = ChatApi.read(response).trim();
 				}
 				catch (IOException e)
 				{

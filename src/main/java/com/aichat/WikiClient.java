@@ -23,7 +23,6 @@ import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 import static com.aichat.ChatApi.object;
 import static com.aichat.ChatApi.string;
 
@@ -292,9 +291,9 @@ final class WikiClient
 			public void onResponse(Call call, Response response)
 			{
 				String text;
-				try (ResponseBody body = response.body())
+				try
 				{
-					text = body == null ? "" : body.string();
+					text = ChatApi.read(response);
 				}
 				catch (IOException e)
 				{

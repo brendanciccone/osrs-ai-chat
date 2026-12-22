@@ -63,7 +63,7 @@ IP address. Their own privacy policies apply.
 | What | When |
 |---|---|
 | Your message, that chat so far (or its summary), short instructions about the plugin, and your **Custom instructions** | Every message. If you switch provider mid-chat, the new one gets the chat so far |
-| What the assistant looked up: Wiki pages, GE prices, and anything below that you share | With the reply it's for. Claude also gets a chat's earlier look-ups again with each new message, until RuneLite closes |
+| What the assistant looked up: Wiki pages, GE prices, and anything below that you share | With the reply it's for. Claude usually gets a chat's earlier look-ups again with each new message too, until RuneLite closes |
 | Character name, account type, combat, total and skill levels, quest points, and quests completed or started | Only with **Share character details** on: with your first message in a chat, and again when something changed |
 | Slayer task, points and streak, and completed achievement diaries | Only with **Share character details** on, when a question needs them |
 | Worn equipment, inventory, bank and Grand Exchange offers, with prices | Only with **Share items and gear** on, when a question needs them |

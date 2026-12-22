@@ -48,7 +48,7 @@ public class LookupToolsTest
 	private final OkHttpClient http = new OkHttpClient();
 	private HttpServer server;
 	private ExecutorService serverThreads;
-	/** Canned answers {code, body}, served in order; the last one repeats. Code "hold" answers 200 once released. */
+	/** Canned answers {code, body}, served in order; the last one repeats. Code "hold" answers 200 once released, "damaged" at once. */
 	private final List<String[]> answers = Collections.synchronizedList(new ArrayList<>());
 	private final List<HttpUrl> requests = new CopyOnWriteArrayList<>();
 	private final List<String> userAgents = new CopyOnWriteArrayList<>();
@@ -77,6 +77,7 @@ public class LookupToolsTest
 			{
 				answer = answers.size() > 1 ? answers.remove(0) : answers.get(0);
 			}
+			boolean damaged = "damaged".equals(answer[0]);
 			int code;
 			if ("hold".equals(answer[0]))
 			{
@@ -85,14 +86,18 @@ public class LookupToolsTest
 			}
 			else
 			{
-				code = Integer.parseInt(answer[0]);
+				code = damaged ? 200 : Integer.parseInt(answer[0]);
 			}
-			byte[] out = answer[1].getBytes(StandardCharsets.UTF_8);
+			byte[] out = damaged ? StandIn.DAMAGED_GZIP : answer[1].getBytes(StandardCharsets.UTF_8);
 			// Before answering: the client can't send its next request until it has this answer.
 			inFlight.decrementAndGet();
 			try
 			{
 				exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+				if (damaged)
+				{
+					exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+				}
 				exchange.sendResponseHeaders(code, out.length);
 				try (OutputStream os = exchange.getResponseBody())
 				{
@@ -420,6 +425,17 @@ public class LookupToolsTest
 		assertTrue(r.error);
 		assertEquals("The Wiki took too long to answer. Try again, or answer without the Wiki and say so.", r.content);
 		assertEquals("Couldn't read the Wiki page \"Abyssal whip\"", lastActivity());
+		assertFalse(run(tools, "wiki_search", "{\"query\":\"whip\"}").error);
+	}
+
+	@Test
+	public void aDamagedAnswerDoesntHoldUpTheNextLookUp() throws Exception
+	{
+		answer("damaged", "", "200", SEARCH);
+		LookupTools tools = tools();
+		ChatApi.ToolResult r = run(tools, "wiki_page", "{\"title\":\"Abyssal whip\"}");
+		assertTrue(r.error);
+		assertTrue(r.content, r.content.startsWith("Couldn't reach the Wiki: damaged data"));
 		assertFalse(run(tools, "wiki_search", "{\"query\":\"whip\"}").error);
 	}
 

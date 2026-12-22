@@ -931,9 +931,9 @@ class AnthropicApi implements ChatApi
 			public void onResponse(Call c, Response response)
 			{
 				String text;
-				try (ResponseBody body = response.body())
+				try
 				{
-					text = body == null ? "" : body.string();
+					text = ChatApi.read(response);
 				}
 				catch (IOException e)
 				{

@@ -630,6 +630,11 @@ public class OpenAiApiTest
 		models = new AnthropicApiTest.Models();
 		openai("sk-bad", new ConcurrentHashMap<>()).listModels(models);
 		assertTrue(models.await().error.contains("didn't accept the API key"));
+
+		server.answer("/v1/models", StandIn.damaged());
+		models = new AnthropicApiTest.Models();
+		compatible("m").listModels(models);
+		assertEquals("Couldn't read the answer from 127.0.0.1:" + server.url("/").port() + ": damaged data", models.await().error);
 	}
 
 	@Test
