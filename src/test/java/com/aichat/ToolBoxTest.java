@@ -12,6 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.runelite.http.api.item.ItemPrice;
@@ -198,6 +199,30 @@ public class ToolBoxTest
 		// As the panel sums them up: what was shared first, then the look-up.
 		assertEquals("Shared your equipment · Looked up Abyssal whip (GE price)",
 			PanelText.summary(activity).line(s -> true));
+	}
+
+	@Test
+	public void turningASettingOffOrStoppingCountsAtTheNextCall() throws Exception
+	{
+		AtomicBoolean items = new AtomicBoolean(true);
+		AtomicBoolean character = new AtomicBoolean(true);
+		AtomicBoolean wanted = new AtomicBoolean(true);
+		ToolBox.Parts parts = new ToolBox.Parts(wiki, new OnePrice(), new Game(), Runnable::run, executor, items::get,
+			character::get);
+		ToolBox box = parts.forRequest(new RequestRunner.Setup(null, "m", "s", true, true, true), wanted::get, activity::add,
+			started::incrementAndGet);
+		assertFalse(call(box, "get_ge_offers", new JsonObject()).error);
+		items.set(false);
+		assertTrue(call(box, "get_ge_offers", new JsonObject()).error);
+		assertFalse(call(box, "get_slayer_task", new JsonObject()).error);
+		character.set(false);
+		assertTrue(call(box, "get_slayer_task", new JsonObject()).error);
+
+		wanted.set(false);
+		JsonObject query = new JsonObject();
+		query.addProperty("query", "vorkath");
+		ChatApi.ToolResult search = call(box, "wiki_search", query);
+		assertTrue(search.content, search.content.contains("has stopped"));
 	}
 
 	@Test

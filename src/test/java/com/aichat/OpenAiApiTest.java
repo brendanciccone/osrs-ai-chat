@@ -935,8 +935,11 @@ public class OpenAiApiTest
 		});
 		OpenAiApi api = new OpenAiApi(http, gson, server.url("/slow/"), "", "m", false, "low", scheduler, new ConcurrentHashMap<>());
 		StandIn.Heard heard = new StandIn.Heard();
+		CountDownLatch ended = new CountDownLatch(1);
+		http.dispatcher().setIdleCallback(ended::countDown);
 		ChatApi.Pending p = api.send(conversation("m", "hi"), heard);
 		p.cancel();
+		assertTrue("the request itself ends", ended.await(5, TimeUnit.SECONDS));
 		release.countDown();
 		assertFalse(heard.answeredWithin(1000));
 	}

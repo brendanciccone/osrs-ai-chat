@@ -112,6 +112,7 @@ public class AskMenuTest
 		assertEquals(3, menu.entries.size());
 		Entry ask = menu.entries.get(1);
 		assertEquals("Ask AI", ask.option);
+		assertEquals("<col=ff9040>" + name + "</col>", ask.target);
 		assertEquals(MenuAction.RUNELITE, ask.type);
 		assertNull(ask.sub);
 		ask.click.accept(ask.api);
@@ -137,6 +138,22 @@ public class AskMenuTest
 		assertEquals(4, menu(entry(MenuAction.PLAYER_SECOND_OPTION, "Follow", "<col=ffffff>Zezima<col=ff00>  (level-126)"),
 			entry(MenuAction.CC_OP, "Withdraw-1", "<col=ff9040>Shark</col>"),
 			entry(MenuAction.WALK, "Walk here", "")).entries.size());
+		Entry noQuest = entry(MenuAction.CC_OP, "Sort", "");
+		noQuest.param1 = InterfaceID.QUESTLIST << 16 | 7;
+		assertEquals(2, menu(noQuest).entries.size());
+	}
+
+	@Test
+	public void aPileOfManyThingsKeepsToWhatASubmenuCanHold()
+	{
+		Entry[] pile = new Entry[70];
+		for (int i = 0; i < pile.length; i++)
+		{
+			pile[i] = entry(MenuAction.EXAMINE_ITEM_GROUND, "Examine", "Item " + i);
+		}
+		List<Entry> things = menu(pile).entries.get(1).sub.entries;
+		assertEquals(64, things.size());
+		assertEquals("from the top of the menu", "Item 0", things.get(63).option);
 	}
 
 	@Test

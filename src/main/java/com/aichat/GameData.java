@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.IntFunction;
+import java.util.function.IntToLongFunction;
 import java.util.function.IntUnaryOperator;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
@@ -343,14 +345,20 @@ final class GameData implements GameDataTools.Game
 	@Override
 	public List<Offer> offers()
 	{
+		return offers(client.getGrandExchangeOffers(), id -> itemManager.getItemComposition(id).getMembersName(),
+			itemManager::getItemPrice);
+	}
+
+	/** The offers in {@code slots}, which are as the game keeps them: null, or empty ones among them. */
+	static List<Offer> offers(GrandExchangeOffer[] slots, IntFunction<String> name, IntToLongFunction price)
+	{
 		List<Offer> offers = new ArrayList<>();
-		GrandExchangeOffer[] slots = client.getGrandExchangeOffers();
 		for (GrandExchangeOffer o : slots == null ? new GrandExchangeOffer[0] : slots)
 		{
 			if (o != null && o.getItemId() > 0 && o.getState() != GrandExchangeOfferState.EMPTY)
 			{
-				offers.add(new Offer(o.getState(), itemManager.getItemComposition(o.getItemId()).getMembersName(),
-					o.getQuantitySold(), o.getTotalQuantity(), o.getPrice(), itemManager.getItemPrice(o.getItemId())));
+				offers.add(new Offer(o.getState(), name.apply(o.getItemId()), o.getQuantitySold(), o.getTotalQuantity(),
+					o.getPrice(), price.applyAsLong(o.getItemId())));
 			}
 		}
 		return offers;

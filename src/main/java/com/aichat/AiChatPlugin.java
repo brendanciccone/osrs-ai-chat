@@ -743,6 +743,12 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 	{
 		RequestRunner.cancel(chat);
 		chat.messages.clear();
+		if (!chat.defaultName && !chat.namedByPlayer)
+		{
+			// Named after its first question.
+			chat.name = "Chat " + (++chatCounter);
+			chat.defaultName = true;
+		}
 		chat.summary = null;
 		chat.leftOut = 0;
 		chat.leftOutSummarized = 0;

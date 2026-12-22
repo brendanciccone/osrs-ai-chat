@@ -18,6 +18,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.swing.Action;
 import javax.swing.JComponent;
 import javax.swing.JMenuItem;
@@ -510,18 +511,24 @@ public class AiChatPanelTest
 		});
 	}
 
+	/** Several times the panel's height. */
+	private void longChat()
+	{
+		for (int i = 0; i < 12; i++)
+		{
+			add(Chat.Role.USER, "Question " + i + ", long enough to wrap onto a second line in the narrow panel");
+			add(Chat.Role.ASSISTANT, "Answer " + i + ", long enough to wrap onto a second line in the narrow panel, "
+				+ "and onto a third one too.");
+		}
+	}
+
 	@Test
 	public void jumpToTheLatestShowsWhileThePlayerIsntReadingTheEnd() throws Throwable
 	{
 		AiChatPanel[] made = new AiChatPanel[1];
 		onEdt(() ->
 		{
-			for (int i = 0; i < 12; i++)
-			{
-				add(Chat.Role.USER, "Question " + i + ", long enough to wrap onto a second line in the narrow panel");
-				add(Chat.Role.ASSISTANT, "Answer " + i + ", long enough to wrap onto a second line in the narrow panel, "
-					+ "and onto a third one too.");
-			}
+			longChat();
 			made[0] = new AiChatPanel(host);
 			made[0].setSize(225, 400);
 			layOut(made[0]);
@@ -563,6 +570,39 @@ public class AiChatPanelTest
 		{
 			assertEquals("followed", bar.getMaximum(), bar.getValue() + bar.getVisibleAmount());
 			assertFalse(panel.jump.isVisible());
+		});
+	}
+
+	@Test
+	public void aChatThatCameWhileThePanelWasClosedOpensAtItsEnd() throws Throwable
+	{
+		AiChatPanel[] made = new AiChatPanel[1];
+		onEdt(() ->
+		{
+			made[0] = new AiChatPanel(host);
+			// The saved chats, read after the panel was made.
+			longChat();
+			made[0].refreshAll();
+		});
+		onEdt(() ->
+		{
+			made[0].setSize(225, 400);
+			layOut(made[0]);
+			layOut(made[0]);
+			made[0].onActivate();
+		});
+		// Each is queued by the one before.
+		for (int i = 0; i < 3; i++)
+		{
+			onEdt(() ->
+			{
+			});
+		}
+		onEdt(() ->
+		{
+			JScrollBar bar = made[0].transcriptScroll.getVerticalScrollBar();
+			assertTrue("the chat is longer than the panel", bar.getMaximum() > 2 * bar.getVisibleAmount());
+			assertEquals(bar.getMaximum(), bar.getValue() + bar.getVisibleAmount());
 		});
 	}
 
@@ -864,7 +904,7 @@ public class AiChatPanelTest
 			assertEquals(host.personal.length(), panel.composer.input.getCaretPosition());
 			// The game answered after the player went on typing: theirs stays.
 			panel.composer.input.setText("Help me plan my Slayer task: dust devils");
-			panel.composer.refill(EmptyChat.STARTERS.get(2).text, host.personal);
+			host.personalising.accept(host.personal);
 			assertEquals("Help me plan my Slayer task: dust devils", panel.composer.input.getText());
 			assertTrue(host.sent.isEmpty());
 		});
@@ -896,10 +936,13 @@ public class AiChatPanelTest
 		assertEquals("Help me plan my Slayer task: Hellhounds, 87 left, in Taverley Dungeon",
 			EmptyChat.slayerText(new GameData.SlayerTask("Hellhounds", 87, 150, "Taverley Dungeon", 0, 0)));
 		assertNull(EmptyChat.slayerText(new GameData.SlayerTask(null, 0, 0, null, 0, 0)));
+		assertNull("a task with no name", EmptyChat.slayerText(new GameData.SlayerTask(null, 12, 40, null, 0, 0)));
 		assertNull(EmptyChat.questText(Collections.emptyList()));
 		assertEquals("Help me with the quest Dragon Slayer II", EmptyChat.questText(Arrays.asList("Dragon Slayer II")));
 		assertEquals("Help me with one of my quests: A, B or C", EmptyChat.questText(Arrays.asList("A", "B", "C")));
 		assertNull("too many to name", EmptyChat.questText(Arrays.asList("A", "B", "C", "D")));
+		assertEquals(Arrays.asList(null, null, EmptyChat.Detail.SLAYER_TASK, EmptyChat.Detail.QUESTS),
+			EmptyChat.STARTERS.stream().map(s -> s.detail).collect(Collectors.toList()));
 	}
 
 	@Test
@@ -913,6 +956,17 @@ public class AiChatPanelTest
 			// Untouched: the next thing takes its place.
 			panel.askAbout("Goblin");
 			assertEquals("Tell me about Goblin", panel.composer.input.getText());
+			// So does one asked in another chat, back in this one.
+			Chat first = host.current;
+			host.current = new Chat("Chat 2");
+			host.chats.add(host.current);
+			panel.refreshAll();
+			panel.askAbout("Cow");
+			host.current = first;
+			panel.refreshAll();
+			assertEquals("Tell me about Goblin", panel.composer.input.getText());
+			panel.askAbout("Rat");
+			assertEquals("Tell me about Rat", panel.composer.input.getText());
 			panel.composer.input.setText("Is it worth upgrading from");
 			panel.askAbout("Abyssal whip");
 			assertEquals("Is it worth upgrading from Abyssal whip", panel.composer.input.getText());

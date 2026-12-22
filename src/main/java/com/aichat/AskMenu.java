@@ -25,6 +25,8 @@ final class AskMenu
 	private static final Pattern LEVEL = Pattern.compile("\\s*\\(level-\\d+\\)$");
 	/** After a pile of ground items, from RuneLite's Ground Items plugin: "Coins x 25". */
 	private static final Pattern PILE = Pattern.compile(" x \\d+$");
+	/** The game's menus take no more in a submenu. */
+	private static final int MAX_NAMES = 64;
 
 	private AskMenu()
 	{
@@ -57,11 +59,11 @@ final class AskMenu
 		}
 	}
 
-	/** What the menu's entries are about, each once, from the top of the menu (the end of the array) down. */
+	/** What the menu's first entries are about, each once, from the top of the menu (the end of the array) down. */
 	static List<String> names(MenuEntry[] entries)
 	{
 		Set<String> names = new LinkedHashSet<>();
-		for (int i = entries.length - 1; i >= 0; i--)
+		for (int i = entries.length - 1; i >= 0 && names.size() < MAX_NAMES; i--)
 		{
 			String name = name(entries[i]);
 			if (name != null)
@@ -98,7 +100,6 @@ final class AskMenu
 			case EXAMINE_NPC:
 			case EXAMINE_OBJECT:
 			case EXAMINE_ITEM_GROUND:
-			case EXAMINE_ITEM:
 				return true;
 			case CC_OP:
 			case CC_OP_LOW_PRIORITY:

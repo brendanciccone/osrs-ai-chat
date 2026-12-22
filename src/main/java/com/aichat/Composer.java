@@ -13,6 +13,8 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
+import java.util.HashSet;
+import java.util.Set;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JPanel;
@@ -96,8 +98,8 @@ final class Composer extends JPanel
 	private final Actions actions;
 	/** There's a chat to write in. */
 	private boolean usable = true;
-	/** The latest question {@link #askAbout} wrote: untouched, the next one takes its place. */
-	private String asked;
+	/** The questions {@link #askAbout} wrote, in any chat: untouched, the next one takes its place. */
+	private final Set<String> asked = new HashSet<>();
 	/** The input box's height for the text as it last was, to tell when typing makes it grow or shrink. */
 	private int shownHeight = -1;
 	/** The box's height is checked once the change being made now is in: no need to ask again until then. */
@@ -313,12 +315,12 @@ final class Composer extends JPanel
 		input.requestFocusInWindow();
 	}
 
-	/** {@code better} in place of {@code text}, if that's still just what the box holds. */
+	/** {@code better} in place of {@code text}, if that's still just what the box holds. Leaves the focus alone. */
 	void refill(String text, String better)
 	{
 		if (input.getText().equals(text))
 		{
-			fill(better);
+			showDraft(better);
 		}
 	}
 
@@ -329,10 +331,11 @@ final class Composer extends JPanel
 	void askAbout(String name)
 	{
 		String typed = input.getText();
-		if (typed.trim().isEmpty() || typed.equals(asked))
+		if (typed.trim().isEmpty() || asked.contains(typed))
 		{
-			asked = "Tell me about " + name;
-			fill(asked);
+			String question = "Tell me about " + name;
+			asked.add(question);
+			fill(question);
 		}
 		else
 		{

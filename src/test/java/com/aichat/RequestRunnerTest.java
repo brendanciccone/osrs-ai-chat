@@ -920,6 +920,22 @@ public class RequestRunnerTest
 	}
 
 	@Test
+	public void aChatTooLongToSummariseIsAnErrorAfterOneMoreTry()
+	{
+		history(3);
+		send("Q4");
+		// The question, its summary, and the question again without one.
+		for (int i = 0; i < 3; i++)
+		{
+			api.listener().onError(ChatApi.tooLong("claude-opus-5-5", ""));
+			runEdt();
+		}
+		assertEquals(3, api.sent.size());
+		assertFalse(chat.isRunning());
+		assertEquals(Chat.Role.ERROR, chat.messages.get(chat.messages.size() - 1).role);
+	}
+
+	@Test
 	public void aTooLongQuestionOnItsOwnIsAnError()
 	{
 		send("q");

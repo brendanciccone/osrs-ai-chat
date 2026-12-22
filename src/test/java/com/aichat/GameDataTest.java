@@ -1,5 +1,6 @@
 package com.aichat;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -7,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.EquipmentInventorySlot;
+import net.runelite.api.GrandExchangeOffer;
 import net.runelite.api.GrandExchangeOfferState;
 import net.runelite.api.Item;
 import net.runelite.api.gameval.ItemID;
@@ -301,10 +303,40 @@ public class GameDataTest
 		assertEquals("The player's Grand Exchange offers, with current prices from RuneLite:"
 			+ "\n- Buying Abyssal whip: 3 of 10 so far, offering 1,400,000 gp each (current price 1,402,330 gp)"
 			+ "\n- Selling Shark: 5,000 of 5,000, finished, asking 900 gp each (current price 1,000 gp)"
-			+ "\n- Buying Odd item: 0 of 1, cancelled, offering 5 gp each",
+			+ "\n- Buying Odd item: 0 of 1, cancelled, offering 5 gp each"
+			+ "\n- Buying Bones: 9 of 9, finished, offering 90 gp each"
+			+ "\n- Selling Lobster: 1 of 2 so far, asking 150 gp each"
+			+ "\n- Selling Coal: 4 of 6, cancelled, asking 160 gp each",
 			GameData.offersText(Arrays.asList(
 				new GameData.Offer(GrandExchangeOfferState.BUYING, "Abyssal whip", 3, 10, 1_400_000, 1_402_330),
 				new GameData.Offer(GrandExchangeOfferState.SOLD, "Shark", 5000, 5000, 900, 1000),
-				new GameData.Offer(GrandExchangeOfferState.CANCELLED_BUY, "Odd item", 0, 1, 5, 0))));
+				new GameData.Offer(GrandExchangeOfferState.CANCELLED_BUY, "Odd item", 0, 1, 5, 0),
+				new GameData.Offer(GrandExchangeOfferState.BOUGHT, "Bones", 9, 9, 90, 0),
+				new GameData.Offer(GrandExchangeOfferState.SELLING, "Lobster", 1, 2, 150, 0),
+				new GameData.Offer(GrandExchangeOfferState.CANCELLED_SELL, "Coal", 4, 6, 160, 0))));
+	}
+
+	@Test
+	public void offersAreReadFromTheSlotsInUse()
+	{
+		GrandExchangeOffer buying = slot(GrandExchangeOfferState.BUYING, 4151, 3, 10, 1_400_000);
+		GrandExchangeOffer empty = slot(GrandExchangeOfferState.EMPTY, 0, 0, 0, 0);
+		assertEquals(GameData.offersText(Collections.singletonList(
+			new GameData.Offer(GrandExchangeOfferState.BUYING, "item 4151", 3, 10, 1_400_000, 4152))),
+			GameData.offersText(GameData.offers(new GrandExchangeOffer[]{empty, null, buying}, id -> "item " + id,
+				id -> id + 1)));
+		assertTrue("not logged in", GameData.offers(null, id -> "", id -> 0).isEmpty());
+	}
+
+	private static GrandExchangeOffer slot(GrandExchangeOfferState state, int item, int done, int total, long price)
+	{
+		Map<String, Object> values = new HashMap<>();
+		values.put("getState", state);
+		values.put("getItemId", item);
+		values.put("getQuantitySold", done);
+		values.put("getTotalQuantity", total);
+		values.put("getPrice", price);
+		return (GrandExchangeOffer) Proxy.newProxyInstance(GrandExchangeOffer.class.getClassLoader(),
+			new Class<?>[]{GrandExchangeOffer.class}, (self, method, args) -> values.get(method.getName()));
 	}
 }

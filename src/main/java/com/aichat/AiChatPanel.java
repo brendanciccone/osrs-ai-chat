@@ -147,6 +147,8 @@ class AiChatPanel extends PluginPanel
 	private MessageRow.Reply live;
 	/** Scrolls down to the end that are queued and haven't run yet. */
 	private int follows;
+	/** Taken to the end while the panel was closed, when it isn't laid out as it will be: again once it's open. */
+	private boolean endUnseen;
 
 	AiChatPanel(Host host)
 	{
@@ -556,8 +558,19 @@ class AiChatPanel extends PluginPanel
 		return bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - BOTTOM_SLACK;
 	}
 
+	@Override
+	public void onActivate()
+	{
+		if (endUnseen)
+		{
+			// Opening lays the transcript out twice: for its new width, then for the heights that gives its messages.
+			SwingUtilities.invokeLater(() -> SwingUtilities.invokeLater(this::scrollToBottom));
+		}
+	}
+
 	private void scrollToBottom()
 	{
+		endUnseen = !isShowing();
 		// Until it's there, what the transcript grows by isn't the player scrolling up: Jump to the latest message
 		// stays hidden, rather than flash for a frame each time a question is sent or a reply grows by a paragraph.
 		follows++;
