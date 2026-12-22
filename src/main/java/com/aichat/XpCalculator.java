@@ -89,20 +89,27 @@ final class XpCalculator
 		return (level > Experience.MAX_REAL_LEVEL ? "virtual level " : "level ") + level + " (" + number(xp) + " XP)";
 	}
 
-	/** {@code which}_xp, or else the first XP of {@code which}_level. */
+	/**
+	 * {@code which}_xp, or else the first XP of {@code which}_level.
+	 * 0 XP counts only when no level is given: some models fill in every field.
+	 */
 	private static int xp(JsonObject input, String which) throws BadInput
 	{
 		int xp = whole(input, which + "_xp", 0, Experience.MAX_SKILL_XP);
-		if (xp != NONE)
+		if (xp > 0)
 		{
 			return xp;
 		}
 		int level = whole(input, which + "_level", 1, Experience.MAX_VIRT_LEVEL);
-		if (level == NONE)
+		if (level != NONE)
+		{
+			return Experience.getXpForLevel(level);
+		}
+		if (xp == NONE)
 		{
 			throw new BadInput(XP_CALCULATOR + " needs " + which + "_level or " + which + "_xp.");
 		}
-		return Experience.getXpForLevel(level);
+		return xp;
 	}
 
 	private static int whole(JsonObject input, String key, int min, int max) throws BadInput

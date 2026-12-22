@@ -44,6 +44,15 @@ public class XpCalculatorTest
 			"{\"start_level\":99,\"target_level\":70,\"xp_per_action\":10}");
 	}
 
+	/** Some models fill in the fields they don't use with 0. */
+	@Test
+	public void noXpDoesNotReplaceALevel()
+	{
+		String expected = "From level 70 (737,627 XP) to level 80 (1,986,068 XP): 1,248,441 XP needed.";
+		says(expected, "{\"start_level\":70,\"start_xp\":0,\"target_level\":80,\"target_xp\":0}");
+		says(expected, "{\"start_level\":70,\"start_xp\":0,\"target_level\":80}");
+	}
+
 	private static void refuses(String expected, String json)
 	{
 		ChatApi.ToolResult r = run(json);
