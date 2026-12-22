@@ -48,11 +48,6 @@ class Chat
 		 * the reply, or on the error or note that ended the request. Empty or null when nothing was.
 		 */
 		List<String> activity;
-		/**
-		 * The tokens this reply took (look-ups included), or the failed request behind this error, or the summary in this
-		 * note; null when that isn't known. In memory only.
-		 */
-		ChatApi.Usage usage;
 
 		Message(Role role, String text)
 		{

@@ -49,7 +49,6 @@ models for any key, so there it only checks the URL.
 
 - **Enter** sends, **Esc** stops a reply, and **Up** in an empty box brings back your last question.
 - **Retry** asks again after an error or a stop, or gets a new answer to your latest question.
-- Point at a reply to see when it was written and how many tokens it used (until RuneLite closes).
 - Look-ups need a model that can use tools. One that can't answers from memory, and says so.
 - The assistant can only see your character and items while you're logged in, and your bank once you've opened it.
 

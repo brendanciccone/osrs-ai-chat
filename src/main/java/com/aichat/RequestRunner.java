@@ -319,16 +319,13 @@ final class RequestRunner
 		boolean whole = reply != null && reply.text != null && !reply.text.trim().isEmpty() && !reply.cutShort;
 		if (whole)
 		{
-			ConversationBuilder.applySummary(chat, old, reply.text, out.message).usage = reply.usage;
+			ConversationBuilder.applySummary(chat, old, reply.text, out.message);
 		}
 		else
 		{
 			String reason = failure != null ? failure.message
 				: reply != null && reply.cutShort ? "the summary was cut short" : "the summary came back empty";
-			Chat.Message note = new Chat.Message(Chat.Role.NOTE, ConversationBuilder.summaryFailed(reason));
-			// Billed all the same.
-			note.usage = failure != null ? failure.usage : reply == null ? null : reply.usage;
-			ConversationBuilder.addBefore(chat, out.message, note);
+			ConversationBuilder.addBefore(chat, out.message, new Chat.Message(Chat.Role.NOTE, ConversationBuilder.summaryFailed(reason)));
 		}
 		host.changed(chat);
 		readCharacter(out);
@@ -542,7 +539,7 @@ final class RequestRunner
 			return;
 		}
 		String before = shown != null ? shown : chat.liveText;
-		if (failure != null && failure.tooLong && !out.shortened && shorten(out, before, failure.usage))
+		if (failure != null && failure.tooLong && !out.shortened && shorten(out, before))
 		{
 			return;
 		}
@@ -575,7 +572,6 @@ final class RequestRunner
 			m = new Chat.Message(Chat.Role.ERROR, failure.message);
 		}
 		m.activity = activity;
-		m.usage = reply != null ? reply.usage : failure.usage;
 		chat.messages.add(m);
 		host.ended(chat, m);
 		host.changed(chat);
@@ -583,10 +579,10 @@ final class RequestRunner
 
 	/**
 	 * The chat was too long for the model: once per question, everything before it is summarised, however few
-	 * messages that is, and it goes again. A note says so, and keeps what this attempt looked up and the tokens it
-	 * took. False when there's nothing before it to summarise.
+	 * messages that is, and it goes again. A note says so, and keeps what this attempt looked up. False when there's
+	 * nothing before it to summarise.
 	 */
-	private boolean shorten(Outgoing out, String shown, ChatApi.Usage usage)
+	private boolean shorten(Outgoing out, String shown)
 	{
 		Chat chat = out.chat;
 		List<Chat.Message> old = ConversationBuilder.planSummary(chat, true);
@@ -599,7 +595,6 @@ final class RequestRunner
 		Chat.Message note = new Chat.Message(Chat.Role.NOTE, "This chat was too long for " + out.setup.model
 			+ ", so the earlier messages are summarised first and the question is sent again.");
 		note.activity = activity;
-		note.usage = usage;
 		chat.messages.add(note);
 		// Still busy: the summary is next, then the question again.
 		chat.pending = new ChatApi.Pending();

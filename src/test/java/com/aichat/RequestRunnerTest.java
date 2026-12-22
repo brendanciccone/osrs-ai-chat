@@ -653,28 +653,6 @@ public class RequestRunnerTest
 	}
 
 	@Test
-	public void repliesErrorsAndSummariesKeepTheirTokens()
-	{
-		history(20);
-		send("Q21");
-		api.listener().onReply(reply("The player is training Agility.", 5000, 100));
-		runEdt();
-		api.listener().onReply(reply("Train at Seers' Village.", 1204, 352));
-		runEdt();
-		int last = chat.messages.size() - 1;
-		assertEquals(1204, chat.messages.get(last).usage.input);
-		assertNull("the question itself", chat.messages.get(last - 1).usage);
-		assertEquals("the summary's note", 5000, chat.messages.get(last - 2).usage.input);
-
-		send("Q22");
-		ChatApi.Failure failure = new ChatApi.Failure("Anthropic is busy.");
-		failure.usage.output = 300;
-		api.listener().onError(failure);
-		runEdt();
-		assertEquals(300, chat.messages.get(chat.messages.size() - 1).usage.output);
-	}
-
-	@Test
 	public void eachRequestLogsTheTokensItUsed()
 	{
 		// For a developer checking that prompt caching works: one debug line per request, counts and the model only.
@@ -880,12 +858,9 @@ public class RequestRunnerTest
 	{
 		history(20);
 		Chat.Message question = send("Q21");
-		ChatApi.Failure failure = new ChatApi.Failure("Anthropic is overloaded or having trouble right now. Try again shortly.");
-		failure.usage.input = 900;
-		api.listener().onError(failure);
+		api.listener().onError(new ChatApi.Failure("Anthropic is overloaded or having trouble right now. Try again shortly."));
 		runEdt();
 		Chat.Message note = chat.messages.get(chat.messages.indexOf(question) - 1);
-		assertEquals(900, note.usage.input);
 		assertTrue(note.text, note.text.startsWith("Couldn't summarise the earlier messages (Anthropic is overloaded"));
 		assertEquals(41, api.last().turns.size());
 	}
@@ -907,7 +882,6 @@ public class RequestRunnerTest
 		Chat.Message note = chat.messages.get(chat.messages.indexOf(question) - 1);
 		assertEquals("Couldn't summarise the earlier messages (the summary was cut short), so the whole chat was sent this time.",
 			note.text);
-		assertEquals("its tokens still count", 5000, note.usage.input);
 		assertEquals(41, api.last().turns.size());
 	}
 
@@ -919,9 +893,7 @@ public class RequestRunnerTest
 		Chat.Message question = send("Q4");
 		assertFalse("not long by count", chat.isSummarizing());
 		host.activity.accept("Read the Wiki page \"Vorkath\"");
-		ChatApi.Failure tooLong = ChatApi.tooLong("claude-opus-5-5", "");
-		tooLong.usage.input = 700;
-		api.listener().onError(tooLong);
+		api.listener().onError(ChatApi.tooLong("claude-opus-5-5", ""));
 		runEdt();
 		assertTrue("still busy, with the summary", chat.isSummarizing());
 		assertFalse(question.unanswered);
@@ -929,7 +901,6 @@ public class RequestRunnerTest
 		assertEquals("This chat was too long for claude-opus-5-5, so the earlier messages are summarised first and the "
 			+ "question is sent again.", note.text);
 		assertEquals("what the attempt looked up stays listed", List.of("Read the Wiki page \"Vorkath\""), note.activity);
-		assertEquals("and what it took", 700, note.usage.input);
 		assertEquals(ConversationBuilder.SUMMARY_PROMPT, api.last().system);
 		assertTrue(lastTurn(api.last()).contains("Player: Q3"));
 		assertFalse("not the question itself", lastTurn(api.last()).contains("Q4"));
