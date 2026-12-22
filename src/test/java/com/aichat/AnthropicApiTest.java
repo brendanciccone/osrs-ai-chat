@@ -880,6 +880,11 @@ public class AnthropicApiTest
 		models = new Models();
 		api().listModels(models);
 		assertTrue(models.await().error.contains("API key in the Claude section"));
+
+		server.answer("/v1/models", StandIn.damaged());
+		models = new Models();
+		api().listModels(models);
+		assertEquals("Couldn't read Anthropic's answer: damaged data", models.await().error);
 	}
 
 	/** What a model list request heard. */

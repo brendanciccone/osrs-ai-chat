@@ -33,7 +33,7 @@ import static org.junit.Assert.assertTrue;
  */
 final class StandIn
 {
-	/** One canned answer: a status, a body and its type, and any extra headers. */
+	/** One canned answer: a status, a body (null for {@link #DAMAGED_GZIP}) and its type, and any extra headers. */
 	static final class Answer
 	{
 		final int code;
@@ -82,6 +82,15 @@ final class StandIn
 		return new Answer(200, String.join("", events), "text/event-stream");
 	}
 
+	/** A gzip header with a negative length in it: Okio answers that with a RuntimeException, not an IOException. */
+	static final byte[] DAMAGED_GZIP = {0x1f, (byte) 0x8b, 8, 4, 0, 0, 0, 0, 0, 0, (byte) 0xff, (byte) 0xff};
+
+	/** An answer that can't be unzipped. */
+	static Answer damaged()
+	{
+		return new Answer(200, null, "application/json").header("Content-Encoding", "gzip");
+	}
+
 	private final Gson gson = new Gson();
 	private final HttpServer server;
 	private final ExecutorService threads = Executors.newCachedThreadPool();
@@ -103,7 +112,7 @@ final class StandIn
 			uris.add(exchange.getRequestURI());
 			List<Answer> queue = answers.getOrDefault(exchange.getRequestURI().getPath(), Collections.singletonList(json(404, "{}")));
 			Answer answer = queue.size() > 1 ? queue.remove(0) : queue.get(0);
-			byte[] out = answer.body.getBytes(StandardCharsets.UTF_8);
+			byte[] out = answer.body == null ? DAMAGED_GZIP : answer.body.getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().set("Content-Type", answer.type);
 			answer.headers.forEach((k, v) -> exchange.getResponseHeaders().set(k, v));
 			exchange.sendResponseHeaders(answer.code, out.length);

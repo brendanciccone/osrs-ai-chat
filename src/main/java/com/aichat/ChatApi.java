@@ -20,6 +20,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import okhttp3.Call;
 import okhttp3.MediaType;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 /** An AI provider: send the conversation so far, get back one reply or one error. */
 interface ChatApi
@@ -377,6 +379,22 @@ interface ChatApi
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * A response's whole body. Okio answers a broken gzip header with a RuntimeException: here that's a failed read like
+	 * any other, so whoever is waiting always hears back.
+	 */
+	static String read(Response response) throws IOException
+	{
+		try (ResponseBody body = response.body())
+		{
+			return body == null ? "" : body.string();
+		}
+		catch (RuntimeException e)
+		{
+			throw new IOException("damaged data", e);
+		}
 	}
 
 	/**

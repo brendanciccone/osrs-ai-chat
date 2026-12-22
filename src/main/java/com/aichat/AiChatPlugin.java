@@ -166,8 +166,8 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 	private final List<Chat> chats = new ArrayList<>();
 	private Chat current;
 	private int chatCounter;
-	/** Client thread: replies that arrived while logged out, echoed once the player logs in. */
-	private final List<String[]> heldEchoes = new ArrayList<>();
+	/** Client thread: replies that arrived while logged out, ready to show as game chat once the player logs in. */
+	private final List<List<String>> heldEchoes = new ArrayList<>();
 
 	private final HotkeyListener askHotkey = new HotkeyListener(() -> config.askHotkey())
 	{
@@ -1003,15 +1003,15 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 			{
 				return;
 			}
-			String label = ok ? who : "AI Chat (error)";
+			List<String> messages = GameChatEcho.echoMessages(ok ? who : "AI Chat (error)", name, text, config.echoMaxChars());
 			if (client.getGameState() == GameState.LOGGED_IN)
 			{
-				echo(label, name, text);
+				messages.forEach(this::queueChat);
 			}
 			else if (heldEchoes.size() < 10)
 			{
 				// Chat added at the login screen is never seen; keep it for later.
-				heldEchoes.add(new String[]{label, name, text});
+				heldEchoes.add(messages);
 			}
 		});
 	}
@@ -1019,22 +1019,11 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged e)
 	{
-		if (e.getGameState() == GameState.LOGGED_IN && !heldEchoes.isEmpty())
+		if (e.getGameState() == GameState.LOGGED_IN)
 		{
-			for (String[] held : heldEchoes)
-			{
-				echo(held[0], held[1], held[2]);
-			}
+			// Nothing is worked out here: an Error in a game event, unlike one in a queued job, stops the game for good.
+			heldEchoes.forEach(messages -> messages.forEach(this::queueChat));
 			heldEchoes.clear();
-		}
-	}
-
-	/** Client thread. {@code chatName}: shown with the first message, or null. */
-	private void echo(String label, String chatName, String text)
-	{
-		for (String message : GameChatEcho.echoMessages(label, chatName, text, config.echoMaxChars()))
-		{
-			queueChat(message);
 		}
 	}
 

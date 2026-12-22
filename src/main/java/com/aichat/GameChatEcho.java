@@ -10,6 +10,9 @@ import net.runelite.client.chat.ChatMessageBuilder;
 /**
  * Replies as game chat: the start of each one, in the chat font, as a heads-up while playing. The side panel has the
  * whole reply, so this keeps to plain sentences and drops what only makes sense there (Markdown, long links).
+ *
+ * <p>Its patterns repeat groups possessively ("++", "*+"): the usual way Java calls itself once per repeat, so a long
+ * enough table line or link overflows the stack.
  */
 final class GameChatEcho
 {
@@ -30,15 +33,15 @@ final class GameChatEcho
 	 * The line under a table's header: "|---|:--:|". Matched against the trimmed line (see {@link #isRule}): spaces
 	 * at either end, with a pattern for them, could be split between two of its parts every possible way.
 	 */
-	private static final Pattern TABLE_RULE = Pattern.compile("\\|?(\\s*:?-+:?\\s*\\|)+\\s*:?-*:?");
+	private static final Pattern TABLE_RULE = Pattern.compile("\\|?(?:\\s*:?-+:?\\s*\\|)++\\s*:?-*:?");
 	/** A cell border: a pipe that isn't escaped. */
 	private static final Pattern CELL_BORDER = Pattern.compile("(?<!\\\\)\\|");
 	/** The first and last line of a code block. */
 	private static final Pattern FENCE = Pattern.compile("(```|~~~).*");
 	/** Block quote markers, nested ones too: "> ", ">> ", "> > ". */
-	private static final Pattern QUOTE = Pattern.compile("^(?:> ?)+");
+	private static final Pattern QUOTE = Pattern.compile("^(?:> ?)++");
 	/** [text](url) and ![picture](url). Wiki addresses can have brackets in them, like Coins_(item). */
-	private static final Pattern LINK = Pattern.compile("!?\\[([^\\[\\]]*)]\\(((?:[^()\\s]|\\([^()\\s]*\\))*)\\)");
+	private static final Pattern LINK = Pattern.compile("!?\\[([^\\[\\]]*)]\\(((?:[^()\\s]|\\([^()\\s]*\\))*+)\\)");
 	/** <https://...>: the game would show the angle brackets. */
 	private static final Pattern BRACKETED_URL = Pattern.compile("<(https?://[^<>\\s]+)>");
 	/**
@@ -79,7 +82,7 @@ final class GameChatEcho
 		{
 			if (header[i])
 			{
-				// A table's column names: its rows say what they are well enough in a chatbox.
+				// A table's column names and the line under them: its rows say what they are well enough in a chatbox.
 				continue;
 			}
 			String line = chatText(row[i] ? tableRow(lines[i]) : lines[i]);
@@ -172,8 +175,8 @@ final class GameChatEcho
 	}
 
 	/**
-	 * Marks the Markdown tables in {@code lines}: a header line followed by its rule line, then the rows under it. A line
-	 * with pipes that isn't in such a table is left as it is.
+	 * Marks the Markdown tables in {@code lines}: a header line followed by its rule line (both {@code header}), then the
+	 * rows under it. A line with pipes that isn't in such a table is left as it is.
 	 */
 	private static void tables(String[] lines, boolean[] header, boolean[] row)
 	{
@@ -184,6 +187,7 @@ final class GameChatEcho
 				continue;
 			}
 			header[i] = true;
+			header[i + 1] = true;
 			for (int j = i + 2; j < lines.length && TABLE_LINE.matcher(lines[j]).matches() && !isRule(lines[j]); j++)
 			{
 				row[j] = true;

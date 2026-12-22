@@ -58,9 +58,12 @@ public class GameChatEchoTest
 		// Pipes outside a table stay as they are.
 		assertEquals(List.of(h + "Claude: " + n + "| this or that |"),
 			GameChatEcho.echoMessages("Claude", null, "| this or that |", 500));
-		// The rule can have spaces around it.
-		assertEquals(List.of(h + "Claude: - " + n + "Rune: 9k"),
-			GameChatEcho.echoMessages("Claude", null, "| Bow | Price |\n  | --- | ---: |  \n| Rune | 9k |", 500));
+		// The rule can have spaces around it, or be as wide as the columns.
+		for (String rule : List.of("  | --- | ---: |  ", "|" + "-".repeat(40) + "|" + "-".repeat(40) + "|"))
+		{
+			assertEquals(List.of(h + "Claude: - " + n + "Rune: 9k"),
+				GameChatEcho.echoMessages("Claude", null, "| Bow | Price |\n" + rule + "\n| Rune | 9k |", 500));
+		}
 	}
 
 	@Test
@@ -73,6 +76,17 @@ public class GameChatEchoTest
 			GameChatEcho.echoMessages("Claude", null, "| a | b |\n" + line, 500);
 			long ms = (System.nanoTime() - started) / 1_000_000;
 			assertTrue("took " + ms + "ms", ms < 3000);
+		}
+	}
+
+	@Test
+	public void aLineOfAnyLengthFitsOnTheStack()
+	{
+		// An AI stuck repeating itself, or a picture sent as text. In a game event, a stack overflow freezes the game.
+		for (String line : List.of("|" + "---|".repeat(100_000), "![](data:image/png;base64," + "A".repeat(400_000) + ")",
+			"> ".repeat(100_000) + "hi"))
+		{
+			assertFalse(GameChatEcho.echoMessages("Claude", null, "| A | B |\n" + line, 500).isEmpty());
 		}
 	}
 
