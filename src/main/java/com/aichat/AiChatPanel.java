@@ -642,7 +642,11 @@ class AiChatPanel extends PluginPanel
 	/** "Ask AI" on something in the game: goes in the input box, never sent. */
 	void askAbout(String name)
 	{
-		composer.askAbout(name);
+		Chat chat = currentChat();
+		if (chat != null)
+		{
+			composer.askAbout(name, chat);
+		}
 	}
 
 	/** Put a message that couldn't be sent back in the input box, after anything already there. */

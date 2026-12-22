@@ -962,6 +962,10 @@ public class AiChatPanelTest
 			host.chats.add(host.current);
 			panel.refreshAll();
 			panel.askAbout("Cow");
+			// The player's own words, though Ask AI wrote the same in the first chat.
+			panel.composer.input.setText("Tell me about Goblin");
+			panel.askAbout("Cow");
+			assertEquals("Tell me about Goblin Cow", panel.composer.input.getText());
 			host.current = first;
 			panel.refreshAll();
 			assertEquals("Tell me about Goblin", panel.composer.input.getText());

@@ -13,8 +13,6 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
-import java.util.HashSet;
-import java.util.Set;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JPanel;
@@ -98,8 +96,6 @@ final class Composer extends JPanel
 	private final Actions actions;
 	/** There's a chat to write in. */
 	private boolean usable = true;
-	/** The questions {@link #askAbout} wrote, in any chat: untouched, the next one takes its place. */
-	private final Set<String> asked = new HashSet<>();
 	/** The input box's height for the text as it last was, to tell when typing makes it grow or shrink. */
 	private int shownHeight = -1;
 	/** The box's height is checked once the change being made now is in: no need to ask again until then. */
@@ -326,16 +322,15 @@ final class Composer extends JPanel
 
 	/**
 	 * "Ask AI" on something in the game: a question about it, ready to change and send, or just its name after what the
-	 * player has already typed.
+	 * player has already typed in {@code chat}.
 	 */
-	void askAbout(String name)
+	void askAbout(String name, Chat chat)
 	{
 		String typed = input.getText();
-		if (typed.trim().isEmpty() || asked.contains(typed))
+		if (typed.trim().isEmpty() || typed.equals(chat.asked))
 		{
-			String question = "Tell me about " + name;
-			asked.add(question);
-			fill(question);
+			chat.asked = "Tell me about " + name;
+			fill(chat.asked);
 		}
 		else
 		{

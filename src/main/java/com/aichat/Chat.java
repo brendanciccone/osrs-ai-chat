@@ -73,6 +73,8 @@ class Chat
 	 * the chat. In memory only: never saved or sent.
 	 */
 	String draft;
+	/** The question "Ask AI" last wrote in this chat's box: untouched, the next one takes its place. In memory only. */
+	String asked;
 	final List<Message> messages = new ArrayList<>();
 	/**
 	 * What the oldest messages were summarised to, sent instead of them (see {@link ConversationBuilder}); null until a
