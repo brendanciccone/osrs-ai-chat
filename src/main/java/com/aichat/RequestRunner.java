@@ -325,7 +325,10 @@ final class RequestRunner
 		{
 			String reason = failure != null ? failure.message
 				: reply != null && reply.cutShort ? "the summary was cut short" : "the summary came back empty";
-			ConversationBuilder.addBefore(chat, out.message, new Chat.Message(Chat.Role.NOTE, ConversationBuilder.summaryFailed(reason)));
+			Chat.Message note = new Chat.Message(Chat.Role.NOTE, ConversationBuilder.summaryFailed(reason));
+			// Billed all the same.
+			note.usage = failure != null ? failure.usage : reply == null ? null : reply.usage;
+			ConversationBuilder.addBefore(chat, out.message, note);
 		}
 		host.changed(chat);
 		readCharacter(out);

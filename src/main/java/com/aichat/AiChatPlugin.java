@@ -783,7 +783,8 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 			String text = null;
 			try
 			{
-				if (client.getGameState() == GameState.LOGGED_IN)
+				// The setting is asked again here and below: it can be turned off meanwhile.
+				if (canShareCharacter() && client.getGameState() == GameState.LOGGED_IN)
 				{
 					text = starter.detail == EmptyChat.Detail.SLAYER_TASK ? EmptyChat.slayerText(gameData.slayerTask())
 						: EmptyChat.questText(CharacterInfo.questsInProgress(client));
@@ -797,7 +798,13 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 			if (text != null)
 			{
 				String filled = text;
-				SwingUtilities.invokeLater(() -> done.accept(filled));
+				SwingUtilities.invokeLater(() ->
+				{
+					if (canShareCharacter())
+					{
+						done.accept(filled);
+					}
+				});
 			}
 		});
 	}

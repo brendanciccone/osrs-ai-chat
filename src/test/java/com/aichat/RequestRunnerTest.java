@@ -880,9 +880,12 @@ public class RequestRunnerTest
 	{
 		history(20);
 		Chat.Message question = send("Q21");
-		api.listener().onError(new ChatApi.Failure("Anthropic is overloaded or having trouble right now. Try again shortly."));
+		ChatApi.Failure failure = new ChatApi.Failure("Anthropic is overloaded or having trouble right now. Try again shortly.");
+		failure.usage.input = 900;
+		api.listener().onError(failure);
 		runEdt();
 		Chat.Message note = chat.messages.get(chat.messages.indexOf(question) - 1);
+		assertEquals(900, note.usage.input);
 		assertTrue(note.text, note.text.startsWith("Couldn't summarise the earlier messages (Anthropic is overloaded"));
 		assertEquals(41, api.last().turns.size());
 	}
@@ -904,6 +907,7 @@ public class RequestRunnerTest
 		Chat.Message note = chat.messages.get(chat.messages.indexOf(question) - 1);
 		assertEquals("Couldn't summarise the earlier messages (the summary was cut short), so the whole chat was sent this time.",
 			note.text);
+		assertEquals("its tokens still count", 5000, note.usage.input);
 		assertEquals(41, api.last().turns.size());
 	}
 

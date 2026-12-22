@@ -64,6 +64,7 @@ public class AiChatPanelTest
 		boolean accept = true;
 		/** What a starter is filled in with, or null. */
 		String personal;
+		Consumer<String> personalising;
 
 		FakeHost()
 		{
@@ -195,6 +196,7 @@ public class AiChatPanelTest
 		@Override
 		public void personalise(EmptyChat.Starter starter, Consumer<String> done)
 		{
+			personalising = done;
 			if (personal != null)
 			{
 				done.accept(personal);
@@ -865,6 +867,24 @@ public class AiChatPanelTest
 			panel.composer.refill(EmptyChat.STARTERS.get(2).text, host.personal);
 			assertEquals("Help me plan my Slayer task: dust devils", panel.composer.input.getText());
 			assertTrue(host.sent.isEmpty());
+		});
+	}
+
+	@Test
+	public void aLateStarterStaysOutOfAnotherChat() throws Throwable
+	{
+		onEdt(() ->
+		{
+			AiChatPanel panel = new AiChatPanel(host);
+			EmptyChat.Starter starter = EmptyChat.STARTERS.get(2);
+			panel.empty.chips.get(2).doClick();
+			// The other chat holds the same starter when the game answers.
+			host.current = new Chat("Chat 2");
+			host.current.draft = starter.text;
+			host.chats.add(host.current);
+			panel.refreshAll();
+			host.personalising.accept("Help me plan my Slayer task: Hellhounds, 87 left");
+			assertEquals(starter.text, panel.composer.input.getText());
 		});
 	}
 

@@ -19,7 +19,8 @@ final class XpCalculator
 	static final String XP_CALCULATOR = "xp_calculator";
 	private static final BigDecimal MIN_XP_PER_ACTION = new BigDecimal("0.1");
 	private static final BigDecimal MAX_XP_PER_ACTION = BigDecimal.valueOf(Experience.MAX_SKILL_XP);
-	private static final int NONE = -1;
+	/** Not given. Not -1, which a model could give: that's refused like any other bad number. */
+	private static final int NONE = Integer.MIN_VALUE;
 
 	private XpCalculator()
 	{

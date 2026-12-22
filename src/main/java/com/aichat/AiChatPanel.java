@@ -212,7 +212,15 @@ class AiChatPanel extends PluginPanel
 		empty = new EmptyChat(starter ->
 		{
 			composer.fill(starter.text);
-			host.personalise(starter, text -> composer.refill(starter.text, text));
+			Chat chat = host.currentChat();
+			host.personalise(starter, text ->
+			{
+				// Another chat may hold the same starter by now.
+				if (host.currentChat() == chat)
+				{
+					composer.refill(starter.text, text);
+				}
+			});
 		});
 
 		setLayout(new BorderLayout(0, 8));

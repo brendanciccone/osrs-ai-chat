@@ -68,6 +68,9 @@ public class XpCalculatorTest
 		refuses("target_level must be a whole number from 1 to 126.", "{\"start_level\":1,\"target_level\":127}");
 		refuses("target_level must be a whole number from 1 to 126.", "{\"start_level\":1,\"target_level\":\"max\"}");
 		refuses("start_xp must be a whole number from 0 to 200000000.", "{\"start_xp\":-5,\"target_level\":9}");
+		refuses("target_xp must be a whole number from 0 to 200000000.",
+			"{\"start_level\":70,\"target_level\":80,\"target_xp\":-1}");
+		refuses("start_level must be a whole number from 1 to 126.", "{\"start_level\":-1,\"target_level\":9}");
 		String each = "xp_per_action must be a number from 0.1 to 200000000.";
 		for (String bad : new String[]{"0", "-3", "\"lots\"", "[]", "1e-99999", "1e99999"})
 		{
