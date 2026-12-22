@@ -576,6 +576,7 @@ public class AiChatPanelTest
 	@Test
 	public void aChatThatCameWhileThePanelWasClosedOpensAtItsEnd() throws Throwable
 	{
+		Relayout relayout = new Relayout();
 		AiChatPanel[] made = new AiChatPanel[1];
 		onEdt(() ->
 		{
@@ -584,26 +585,27 @@ public class AiChatPanelTest
 			longChat();
 			made[0].refreshAll();
 		});
-		onEdt(() ->
+		try
 		{
-			made[0].setSize(225, 400);
-			layOut(made[0]);
-			layOut(made[0]);
-			made[0].onActivate();
-		});
-		// Each is queued by the one before.
-		for (int i = 0; i < 3; i++)
-		{
+			// RuneLite says the panel is open before it's laid out, and its new width then asks for a second layout.
+			edit(() ->
+			{
+				relayout.install(made[0]);
+				made[0].onActivate();
+				made[0].setSize(225, 400);
+				made[0].composer.revalidate();
+			});
 			onEdt(() ->
 			{
+				JScrollBar bar = made[0].transcriptScroll.getVerticalScrollBar();
+				assertTrue("the chat is longer than the panel", bar.getMaximum() > 2 * bar.getVisibleAmount());
+				assertEquals(bar.getMaximum(), bar.getValue() + bar.getVisibleAmount());
 			});
 		}
-		onEdt(() ->
+		finally
 		{
-			JScrollBar bar = made[0].transcriptScroll.getVerticalScrollBar();
-			assertTrue("the chat is longer than the panel", bar.getMaximum() > 2 * bar.getVisibleAmount());
-			assertEquals(bar.getMaximum(), bar.getValue() + bar.getVisibleAmount());
-		});
+			onEdt(relayout::uninstall);
+		}
 	}
 
 	@Test
