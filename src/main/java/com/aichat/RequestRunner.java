@@ -43,6 +43,9 @@ final class RequestRunner
 		 */
 		void readCharacter(Consumer<String> done);
 
+		/** "Name chats with AI", right now. */
+		boolean nameChats();
+
 		/**
 		 * The tools for one request, with the settings in {@code setup}. {@code wanted}: false once the request has
 		 * stopped. {@code activity} hears one line per call, and {@code started} when a call starts, all on the tools' own
@@ -92,6 +95,8 @@ final class RequestRunner
 		final Setup setup;
 		/** It was too long for the model once, and goes again after a summary: if that's not enough, it's an error. */
 		final boolean shortened;
+		/** The chat's first message, with "Name chats with AI" on: once it's sent, a title is asked for too. */
+		boolean wantsTitle;
 
 		Outgoing(Chat chat, Chat.Message message, Setup setup, boolean shortened)
 		{
@@ -124,12 +129,15 @@ final class RequestRunner
 	{
 		Chat.Message message = new Chat.Message(Chat.Role.USER, text);
 		chat.messages.add(message);
+		Outgoing out = new Outgoing(chat, message, setup, false);
 		if (chat.defaultName)
 		{
+			// Its name until there's a title, and for good if none comes.
 			chat.name = ChatApi.shorten(text.replaceAll("\\s+", " "), 40);
 			chat.defaultName = false;
+			out.wantsTitle = host.nameChats();
 		}
-		start(new Outgoing(chat, message, setup, false));
+		start(out);
 	}
 
 	/**
@@ -438,6 +446,64 @@ final class RequestRunner
 		}
 		sent.set(request[0]);
 		chat.pending = request[0];
+		if (out.wantsTitle)
+		{
+			// After the question, so that a service that answers one request at a time starts with that.
+			askTitle(out);
+		}
+	}
+
+	/**
+	 * Asks for the chat's title, once, with a request of its own: nothing of it goes in the chat or its later requests.
+	 * The chat doesn't wait for it, and if it fails, the chat quietly keeps the name it has.
+	 */
+	private void askTitle(Outgoing out)
+	{
+		Chat chat = out.chat;
+		// Set before any answer can be handled: answers are handled on this (the EDT) thread, after this method.
+		ChatApi.Pending[] request = new ChatApi.Pending[1];
+		try
+		{
+			request[0] = out.setup.api.send(ConversationBuilder.titleConversation(out.message.text, out.setup.model), new ChatApi.Listener()
+			{
+				@Override
+				public void onReply(ChatApi.Reply reply)
+				{
+					edt.execute(() -> titled(out, request[0], reply, null));
+				}
+
+				@Override
+				public void onError(ChatApi.Failure failure)
+				{
+					edt.execute(() -> titled(out, request[0], null, failure));
+				}
+			});
+		}
+		catch (RuntimeException e)
+		{
+			// As in couldntSend: the message can contain the API key.
+			log.debug("couldn't ask for a title: {}", e.getClass().getName());
+			return;
+		}
+		chat.titling = request[0];
+	}
+
+	/** The answer to a title request: the chat's new name, unless the player has renamed it in the meantime. */
+	private void titled(Outgoing out, ChatApi.Pending request, ChatApi.Reply reply, ChatApi.Failure failure)
+	{
+		logUsage("title", out, reply, failure);
+		Chat chat = out.chat;
+		if (chat.titling != request || !host.has(chat))
+		{
+			return;
+		}
+		chat.titling = null;
+		String title = reply == null || reply.text == null || reply.cutShort ? null : ConversationBuilder.title(reply.text);
+		if (title != null && !chat.namedByPlayer)
+		{
+			chat.name = title;
+			host.changed(chat);
+		}
 	}
 
 	/**
@@ -643,7 +709,7 @@ final class RequestRunner
 
 	/**
 	 * The player pressed Stop: while summarising, that skips the summary (the button says Skip then); otherwise the
-	 * request stops.
+	 * reply stops. The chat still gets its title: its question is still there.
 	 */
 	void stop(Chat chat)
 	{
@@ -653,12 +719,19 @@ final class RequestRunner
 		}
 		else
 		{
-			stop(chat, STOPPED + ".");
+			stopReply(chat, STOPPED + ".");
 		}
 	}
 
-	/** Stops the chat's request, if any, and says so with {@code note}; the question can be retried. */
+	/** Stops everything the chat has on its way, and says so with {@code note} if that includes a reply. */
 	void stop(Chat chat, String note)
+	{
+		cancelTitle(chat);
+		stopReply(chat, note);
+	}
+
+	/** Stops the chat's request, if any, and says so with {@code note}; the question can be retried. */
+	private void stopReply(Chat chat, String note)
 	{
 		if (chat.pending == null)
 		{
@@ -668,7 +741,7 @@ final class RequestRunner
 		// What the player was reading when they pressed Stop, often because they'd read enough.
 		String shown = chat.liveText;
 		String who = chat.answering;
-		cancel(chat);
+		cancelReply(chat);
 		// The unanswered question stays in the transcript but isn't sent again.
 		Chat.Message question = chat.last(Chat.Role.USER);
 		if (question != null)
@@ -682,8 +755,23 @@ final class RequestRunner
 		host.changed(chat);
 	}
 
-	/** Cancels whatever the chat is waiting for, if anything; its answer won't be heard. */
+	/** Cancels everything the chat has on its way, if anything; the answers won't be heard. */
 	static void cancel(Chat chat)
+	{
+		cancelTitle(chat);
+		cancelReply(chat);
+	}
+
+	private static void cancelTitle(Chat chat)
+	{
+		if (chat.titling != null)
+		{
+			chat.titling.cancel();
+			chat.titling = null;
+		}
+	}
+
+	private static void cancelReply(Chat chat)
 	{
 		if (chat.pending != null)
 		{

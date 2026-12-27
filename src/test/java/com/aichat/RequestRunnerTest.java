@@ -103,6 +103,7 @@ public class RequestRunnerTest
 		final List<Chat.Message> ended = new ArrayList<>();
 		boolean ai = true;
 		boolean character = true;
+		boolean nameChats;
 		int changed;
 		int live;
 		Consumer<String> characterRead;
@@ -129,6 +130,12 @@ public class RequestRunnerTest
 		public void readCharacter(Consumer<String> done)
 		{
 			characterRead = done;
+		}
+
+		@Override
+		public boolean nameChats()
+		{
+			return nameChats;
 		}
 
 		@Override
@@ -1147,6 +1154,164 @@ public class RequestRunnerTest
 		assertEquals(RequestRunner.COULDNT_SEND, error.text);
 		assertFalse("the key never shows", error.text.contains("sk-ant"));
 		assertSame(question, RequestRunner.retryable(chat));
+	}
+
+	@Test
+	public void aNewChatGetsItsTitleFromARequestOfItsOwn()
+	{
+		host.nameChats = true;
+		send("How do I get to Zulrah?");
+		assertEquals("the question, then the title", 2, api.sent.size());
+		assertEquals("How do I get to Zulrah?", lastTurn(api.sent.get(0)));
+		assertEquals("Be brief.", api.sent.get(0).system);
+		ChatApi.Conversation title = api.sent.get(1);
+		assertEquals(ConversationBuilder.TITLE_PROMPT, title.system);
+		assertEquals("claude-opus-5-5", title.model);
+		assertEquals(1, title.turns.size());
+		assertTrue(title.tools.isEmpty());
+		assertEquals("named after the question meanwhile", "How do I get to Zulrah?", chat.name);
+
+		int changes = host.changed;
+		api.listeners.get(1).onReply(reply("Getting to Zulrah", 60, 5));
+		runEdt();
+		assertEquals("Getting to Zulrah", chat.name);
+		assertTrue("shown and saved", host.changed > changes);
+		assertFalse("it's still from the question: not for notifications", chat.namedByPlayer);
+		assertTrue("the answer is still on its way", chat.isRunning());
+		assertEquals(1, chat.messages.size());
+		assertTrue(host.ended.isEmpty());
+
+		api.listeners.get(0).onReply(reply("Take the Zul-Andra teleport.", 1200, 80));
+		runEdt();
+		assertEquals(2, chat.messages.size());
+
+		// Once per chat, and nothing of it goes with later messages.
+		send("And what do I bring?");
+		assertEquals(3, api.sent.size());
+		assertEquals(3, api.last().turns.size());
+		assertEquals("Be brief.", api.last().system);
+		assertEquals("Getting to Zulrah", chat.name);
+	}
+
+	@Test
+	public void noTitleIsAskedForWithTheSettingOffOrAChatThePlayerNamed()
+	{
+		send("q");
+		assertEquals(1, api.sent.size());
+		assertNull(chat.titling);
+
+		host.nameChats = true;
+		Chat named = new Chat("Bossing");
+		named.defaultName = false;
+		named.namedByPlayer = true;
+		host.chats.add(named);
+		runner.send(named, "q", setup());
+		runEdt();
+		assertEquals(2, api.sent.size());
+		assertEquals("Bossing", named.name);
+	}
+
+	@Test
+	public void aChatRenamedWhileItsTitleIsMadeKeepsThePlayersName()
+	{
+		host.nameChats = true;
+		send("How do I get to Zulrah?");
+		chat.name = "Snake";
+		chat.namedByPlayer = true;
+		api.listeners.get(1).onReply(reply("Getting to Zulrah", 60, 5));
+		runEdt();
+		assertEquals("Snake", chat.name);
+	}
+
+	@Test
+	public void withoutATitleTheChatQuietlyKeepsItsName()
+	{
+		host.nameChats = true;
+		ChatApi.Reply cut = reply("Getting", 60, 2000);
+		cut.cutShort = true;
+		for (ChatApi.Reply answer : Arrays.asList(null, cut, reply("\"\"", 60, 2)))
+		{
+			Chat c = new Chat("Chat 2");
+			host.chats.add(c);
+			runner.send(c, "How do I get to Zulrah?", setup());
+			runEdt();
+			if (answer == null)
+			{
+				api.listener().onError(new ChatApi.Failure("Anthropic is busy. Try again shortly."));
+			}
+			else
+			{
+				api.listener().onReply(answer);
+			}
+			runEdt();
+			assertEquals("How do I get to Zulrah?", c.name);
+			assertEquals(1, c.messages.size());
+			assertTrue(c.isRunning());
+			assertNull(c.titling);
+		}
+		assertTrue(host.ended.isEmpty());
+	}
+
+	@Test
+	public void stopOnTheReplyLeavesTheTitleButStoppingTheChatDoesnt()
+	{
+		host.nameChats = true;
+		send("How do I get to Zulrah?");
+		runner.stop(chat);
+		assertTrue(api.requests.get(0).isCancelled());
+		assertFalse(api.requests.get(1).isCancelled());
+		api.listeners.get(1).onReply(reply("Getting to Zulrah", 60, 5));
+		runEdt();
+		assertEquals("Getting to Zulrah", chat.name);
+
+		// AI requests or AI Chat turned off, with the reply in and only the title on its way.
+		Chat second = new Chat("Chat 2");
+		host.chats.add(second);
+		runner.send(second, "q", setup());
+		runEdt();
+		api.listeners.get(2).onReply(reply("a", 1, 1));
+		runEdt();
+		runner.stop(second, "Stopped: AI requests were turned off.");
+		assertTrue(api.requests.get(3).isCancelled());
+		assertEquals("no note: no reply was stopped", 2, second.messages.size());
+
+		// Cleared or deleted.
+		Chat third = new Chat("Chat 3");
+		host.chats.add(third);
+		runner.send(third, "q", setup());
+		runEdt();
+		// Its title is in, but hasn't reached the EDT yet.
+		api.listeners.get(5).onReply(reply("Too late", 1, 1));
+		RequestRunner.cancel(third);
+		assertTrue(api.requests.get(4).isCancelled());
+		assertTrue(api.requests.get(5).isCancelled());
+		runEdt();
+		assertEquals("q", third.name);
+	}
+
+	@Test
+	public void theTitleGoesOnlyOnceTheQuestionHasAndWithoutCharacterDetails()
+	{
+		host.nameChats = true;
+		runner.send(chat, "What should I train?", setup(true, false, true));
+		runEdt();
+		assertTrue("not before the question", api.sent.isEmpty());
+		host.characterRead.accept("[Character: Zezima, an ironman]");
+		runEdt();
+		assertEquals(2, api.sent.size());
+		assertTrue(lastTurn(api.sent.get(0)).contains("Zezima"));
+		assertFalse(lastTurn(api.sent.get(1)).contains("Zezima"));
+		assertTrue(lastTurn(api.sent.get(1)).endsWith("What should I train?"));
+
+		// Turned off while the details are read: neither goes.
+		Chat second = new Chat("Chat 2");
+		host.chats.add(second);
+		runner.send(second, "q", setup(true, false, true));
+		host.ai = false;
+		host.characterRead.accept(null);
+		runEdt();
+		assertEquals(2, api.sent.size());
+		assertNull(second.titling);
 	}
 
 	private List<Chat.Role> roles()

@@ -101,6 +101,10 @@ class Chat
 	 * is what Stop does then. Null the rest of the time.
 	 */
 	Runnable skipSummary;
+	/**
+	 * The request for this chat's title, or null. It runs beside the first question's own: the chat isn't waiting for it.
+	 */
+	ChatApi.Pending titling;
 
 	// What the panel shows of the request in flight, while it runs.
 
