@@ -1169,12 +1169,14 @@ public class RequestRunnerTest
 		assertEquals("claude-opus-5-5", title.model);
 		assertEquals(1, title.turns.size());
 		assertTrue(title.tools.isEmpty());
-		assertEquals("named after the question meanwhile", "How do I get to Zulrah?", chat.name);
+		assertEquals("its default name meanwhile", "Chat 1", chat.name);
+		assertTrue(chat.defaultName);
 
 		int changes = host.changed;
 		api.listeners.get(1).onReply(reply("Getting to Zulrah", 60, 5));
 		runEdt();
 		assertEquals("Getting to Zulrah", chat.name);
+		assertFalse(chat.defaultName);
 		assertTrue("shown and saved", host.changed > changes);
 		assertFalse("it's still from the question: not for notifications", chat.namedByPlayer);
 		assertTrue("the answer is still on its way", chat.isRunning());
@@ -1217,14 +1219,48 @@ public class RequestRunnerTest
 		host.nameChats = true;
 		send("How do I get to Zulrah?");
 		chat.name = "Snake";
+		chat.defaultName = false;
 		chat.namedByPlayer = true;
 		api.listeners.get(1).onReply(reply("Getting to Zulrah", 60, 5));
 		runEdt();
 		assertEquals("Snake", chat.name);
+
+		// Nor is it named after its question, when there's no title.
+		Chat second = new Chat("Chat 2");
+		host.chats.add(second);
+		runner.send(second, "q", setup());
+		runEdt();
+		second.name = "Bird";
+		second.defaultName = false;
+		second.namedByPlayer = true;
+		api.listeners.get(3).onError(new ChatApi.Failure("Anthropic is busy. Try again shortly."));
+		runEdt();
+		assertEquals("Bird", second.name);
 	}
 
 	@Test
-	public void withoutATitleTheChatQuietlyKeepsItsName()
+	public void aSecondMessageBeforeTheTitleIsInDoesntAskAgain()
+	{
+		host.nameChats = true;
+		send("How do I get to Zulrah?");
+		api.listeners.get(0).onReply(reply("Take the Zul-Andra teleport.", 1200, 80));
+		runEdt();
+		send("And what do I bring?");
+		assertEquals("no second title request", 3, api.sent.size());
+		assertEquals("Chat 1", chat.name);
+		// Even with the setting off by now, the first request still names it.
+		api.listeners.get(2).onReply(reply("Antivenom.", 1300, 20));
+		runEdt();
+		host.nameChats = false;
+		send("Thanks!");
+		assertEquals("Chat 1", chat.name);
+		api.listeners.get(1).onError(new ChatApi.Failure("Anthropic is busy. Try again shortly."));
+		runEdt();
+		assertEquals("after the first question, not the latest", "How do I get to Zulrah?", chat.name);
+	}
+
+	@Test
+	public void withoutATitleTheChatIsQuietlyNamedAfterItsQuestion()
 	{
 		host.nameChats = true;
 		ChatApi.Reply cut = reply("Getting", 60, 2000);
@@ -1235,6 +1271,8 @@ public class RequestRunnerTest
 			host.chats.add(c);
 			runner.send(c, "How do I get to Zulrah?", setup());
 			runEdt();
+			assertEquals("Chat 2", c.name);
+			int changes = host.changed;
 			if (answer == null)
 			{
 				api.listener().onError(new ChatApi.Failure("Anthropic is busy. Try again shortly."));
@@ -1245,11 +1283,19 @@ public class RequestRunnerTest
 			}
 			runEdt();
 			assertEquals("How do I get to Zulrah?", c.name);
+			assertFalse(c.defaultName);
+			assertTrue("shown and saved", host.changed > changes);
 			assertEquals(1, c.messages.size());
 			assertTrue(c.isRunning());
 			assertNull(c.titling);
 		}
 		assertTrue(host.ended.isEmpty());
+
+		// The question itself couldn't be sent, so no title was asked for.
+		api.failure = new IllegalArgumentException("Unexpected char in header value: sk-ant-secret");
+		send("What drops a whip?");
+		assertEquals(RequestRunner.COULDNT_SEND, chat.messages.get(1).text);
+		assertEquals("What drops a whip?", chat.name);
 	}
 
 	@Test
@@ -1260,6 +1306,7 @@ public class RequestRunnerTest
 		runner.stop(chat);
 		assertTrue(api.requests.get(0).isCancelled());
 		assertFalse(api.requests.get(1).isCancelled());
+		assertEquals("Chat 1", chat.name);
 		api.listeners.get(1).onReply(reply("Getting to Zulrah", 60, 5));
 		runEdt();
 		assertEquals("Getting to Zulrah", chat.name);
@@ -1271,8 +1318,11 @@ public class RequestRunnerTest
 		runEdt();
 		api.listeners.get(2).onReply(reply("a", 1, 1));
 		runEdt();
+		int changes = host.changed;
 		runner.stop(second, "Stopped: AI requests were turned off.");
 		assertTrue(api.requests.get(3).isCancelled());
+		assertEquals("no title is coming", "q", second.name);
+		assertTrue("shown and saved", host.changed > changes);
 		assertEquals("no note: no reply was stopped", 2, second.messages.size());
 
 		// Cleared or deleted.
@@ -1286,7 +1336,15 @@ public class RequestRunnerTest
 		assertTrue(api.requests.get(4).isCancelled());
 		assertTrue(api.requests.get(5).isCancelled());
 		runEdt();
-		assertEquals("q", third.name);
+		assertEquals("a cleared chat is as good as new", "Chat 3", third.name);
+		assertTrue(third.defaultName);
+
+		// A chat nothing was asked in keeps its default name when everything stops.
+		Chat empty = new Chat("Chat 4");
+		host.chats.add(empty);
+		runner.stop(empty, "Stopped: AI Chat was turned off.");
+		assertEquals("Chat 4", empty.name);
+		assertTrue(empty.defaultName);
 	}
 
 	@Test
@@ -1296,6 +1354,7 @@ public class RequestRunnerTest
 		runner.send(chat, "What should I train?", setup(true, false, true));
 		runEdt();
 		assertTrue("not before the question", api.sent.isEmpty());
+		assertEquals("Chat 1", chat.name);
 		host.characterRead.accept("[Character: Zezima, an ironman]");
 		runEdt();
 		assertEquals(2, api.sent.size());
@@ -1312,6 +1371,18 @@ public class RequestRunnerTest
 		runEdt();
 		assertEquals(2, api.sent.size());
 		assertNull(second.titling);
+		assertEquals("q", second.name);
+
+		// Or stopped by the player then.
+		host.ai = true;
+		Chat third = new Chat("Chat 3");
+		host.chats.add(third);
+		runner.send(third, "What drops a whip?", setup(true, false, true));
+		runner.stop(third);
+		host.characterRead.accept(null);
+		runEdt();
+		assertEquals(2, api.sent.size());
+		assertEquals("What drops a whip?", third.name);
 	}
 
 	private List<Chat.Role> roles()

@@ -130,14 +130,39 @@ final class RequestRunner
 		Chat.Message message = new Chat.Message(Chat.Role.USER, text);
 		chat.messages.add(message);
 		Outgoing out = new Outgoing(chat, message, setup, false);
-		if (chat.defaultName)
+		// (With a title still on its way, the chat has its default name and needs nothing more.)
+		if (chat.defaultName && chat.titling == null)
 		{
-			// Its name until there's a title, and for good if none comes.
-			chat.name = ChatApi.shorten(text.replaceAll("\\s+", " "), 40);
-			chat.defaultName = false;
-			out.wantsTitle = host.nameChats();
+			if (host.nameChats())
+			{
+				// It keeps its default name until the title is in, or there turns out to be none.
+				out.wantsTitle = true;
+			}
+			else
+			{
+				nameAfterQuestion(chat);
+			}
 		}
 		start(out);
+	}
+
+	/** Names a chat that still has its default name after its first question. False if there was nothing to do. */
+	private static boolean nameAfterQuestion(Chat chat)
+	{
+		if (!chat.defaultName)
+		{
+			return false;
+		}
+		for (Chat.Message m : chat.messages)
+		{
+			if (m.role == Chat.Role.USER)
+			{
+				chat.name = ChatApi.shorten(m.text.replaceAll("\\s+", " "), 40);
+				chat.defaultName = false;
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -455,7 +480,7 @@ final class RequestRunner
 
 	/**
 	 * Asks for the chat's title, once, with a request of its own: nothing of it goes in the chat or its later requests.
-	 * The chat doesn't wait for it, and if it fails, the chat quietly keeps the name it has.
+	 * The chat doesn't wait for it, and if it fails, the chat is quietly named after its question instead.
 	 */
 	private void askTitle(Outgoing out)
 	{
@@ -483,12 +508,17 @@ final class RequestRunner
 		{
 			// As in couldntSend: the message can contain the API key.
 			log.debug("couldn't ask for a title: {}", e.getClass().getName());
+			nameAfterQuestion(chat);
+			host.changed(chat);
 			return;
 		}
 		chat.titling = request[0];
 	}
 
-	/** The answer to a title request: the chat's new name, unless the player has renamed it in the meantime. */
+	/**
+	 * The answer to a title request: the chat's new name, or without one, the start of its first question. Neither if
+	 * the player has renamed it in the meantime.
+	 */
 	private void titled(Outgoing out, ChatApi.Pending request, ChatApi.Reply reply, ChatApi.Failure failure)
 	{
 		logUsage("title", out, reply, failure);
@@ -499,11 +529,16 @@ final class RequestRunner
 		}
 		chat.titling = null;
 		String title = reply == null || reply.text == null || reply.cutShort ? null : ConversationBuilder.title(reply.text);
-		if (title != null && !chat.namedByPlayer)
+		if (title == null)
+		{
+			nameAfterQuestion(chat);
+		}
+		else if (chat.defaultName)
 		{
 			chat.name = title;
-			host.changed(chat);
+			chat.defaultName = false;
 		}
+		host.changed(chat);
 	}
 
 	/**
@@ -517,6 +552,10 @@ final class RequestRunner
 		chat.skipSummary = null;
 		chat.resetLive();
 		out.message.unanswered = true;
+		if (out.wantsTitle)
+		{
+			nameAfterQuestion(chat);
+		}
 		chat.messages.add(new Chat.Message(Chat.Role.ERROR, COULDNT_SEND));
 		host.changed(chat);
 	}
@@ -727,6 +766,10 @@ final class RequestRunner
 	void stop(Chat chat, String note)
 	{
 		cancelTitle(chat);
+		if (nameAfterQuestion(chat))
+		{
+			host.changed(chat);
+		}
 		stopReply(chat, note);
 	}
 
@@ -747,6 +790,11 @@ final class RequestRunner
 		if (question != null)
 		{
 			question.unanswered = true;
+		}
+		if (chat.titling == null)
+		{
+			// Stopped before the question went, so its title wasn't asked for and won't be.
+			nameAfterQuestion(chat);
 		}
 		keepUnfinished(chat, who, shown);
 		Chat.Message stopped = new Chat.Message(Chat.Role.NOTE, note);

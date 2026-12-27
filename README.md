@@ -110,7 +110,7 @@ the summary. The messages it covers are drawn fainter.
 | | Provider | Claude | Only this provider's section below is used |
 | | Custom instructions | | Added to every chat, for example "I'm an ironman" |
 | | Wiki look-ups | on | Lets the assistant search and read the OSRS Wiki |
-| | Name chats with AI | off | Names each new chat with a short title from the model, for one extra request. Otherwise a chat is named after its first message |
+| | Name chats with AI | off | Names each new chat with a short title from the model, for one extra request. With this off, or if no title comes back, a chat is named after its first message |
 | Claude | API key / Model | / `claude-opus-5-5` | Any Claude model |
 | ChatGPT | API key / Model | / `gpt-6-luna` | Any OpenAI chat model |
 | Other (OpenAI-compatible) | Base URL / API key / Model | | The URL usually ends in `/v1` |
