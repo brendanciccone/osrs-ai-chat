@@ -21,7 +21,7 @@ the chatbox, keep playing, and get a notification when the answer is in. Uses yo
   or the second for the details that were sent.
 - **Your choice of AI:** Claude, ChatGPT, or any OpenAI-compatible service, such as OpenRouter, Groq, or a free model on
   your own computer with Ollama or LM Studio. Switch models next to Send.
-- **Several chats,** saved on your computer. Long ones are [summarised](#long-chats) instead of cut short.
+- **Several chats,** saved on your computer, and named by the AI if you like. Long ones are [summarised](#long-chats) instead of cut short.
 
 <p>
 <img src="assets/panel-chat.png" width="242" alt="The AI Chat panel: a question about what to bring to Vorkath, and Claude's reply with a table of supplies and a link to the Wiki's Vorkath strategy page">
@@ -67,6 +67,7 @@ IP address. Their own privacy policies apply.
 | Character name, account type, combat, total and skill levels, quest points, and quests completed or started | Only with **Share character details** on: with your first message in a chat, and again when something changed |
 | Slayer task, points and streak, and completed achievement diaries | Only with **Share character details** on, when a question needs them |
 | Worn equipment, inventory, bank and Grand Exchange offers, with prices | Only with **Share items and gear** on, when a question needs them |
+| A chat's first message, on its own, to make a title for the chat | Only with **Name chats with AI** on: once for each new chat, with that message |
 | Your API key, to list the models it can use | When AI Chat starts, when you turn on AI requests or change the provider, key or URL, and on **Test connection** or **Refresh list** |
 
 **To the OSRS Wiki,** while **Wiki look-ups** is on (the default): search words and page titles. AI Chat adds nothing
@@ -109,6 +110,7 @@ the summary. The messages it covers are drawn fainter.
 | | Provider | Claude | Only this provider's section below is used |
 | | Custom instructions | | Added to every chat, for example "I'm an ironman" |
 | | Wiki look-ups | on | Lets the assistant search and read the OSRS Wiki |
+| | Name chats with AI | off | Names each new chat with a short title from the model, for one extra request. With this off, or if no title comes back, a chat is named after its first message |
 | Claude | API key / Model | / `claude-opus-5-5` | Any Claude model |
 | ChatGPT | API key / Model | / `gpt-6-luna` | Any OpenAI chat model |
 | Other (OpenAI-compatible) | Base URL / API key / Model | | The URL usually ends in `/v1` |

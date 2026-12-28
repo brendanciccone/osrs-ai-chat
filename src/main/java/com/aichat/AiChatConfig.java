@@ -153,6 +153,18 @@ public interface AiChatConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		keyName = "nameChats",
+		name = "Name chats with AI",
+		description = "When you send a chat's first message, ask the model for a short title (18 characters at most) and name the chat with it. This takes one extra request to your AI provider for each new chat, with only that message. A chat you've renamed yourself keeps its name. If no title comes back, or with this off (the default), a chat is named after its first message.",
+		section = GENERAL,
+		position = 4
+	)
+	default boolean nameChats()
+	{
+		return false;
+	}
+
 	// Claude
 
 	@ConfigItem(

@@ -31,7 +31,7 @@ Everything is in `src/main/java/com/aichat`. A message goes from `AiChatPanel` o
 | Area | Classes |
 |---|---|
 | Plugin | `AiChatPlugin` (lifecycle, threads, wiring), `AiChatConfig`, `AskMenu` (right-click **Ask AI**), `GameChatEcho` (replies as game chat) |
-| Requests | `RequestRunner` (send, stream, Stop, Retry), `ConversationBuilder` (what's sent, summaries), `Throttle` (paces redraws) |
+| Requests | `RequestRunner` (send, stream, Stop, Retry, titles), `ConversationBuilder` (what's sent, summaries, titles), `Throttle` (paces redraws) |
 | Providers | `ChatApi` (shared types and helpers), `AnthropicApi`, `OpenAiApi`, `ReplyRun` (their shared retries, rounds and endings), `Sse`, `ProviderSetup` (settings to provider), `ConnectionTester` and `ConnectionCheck` (model list, Test connection) |
 | Tools | `ToolBox` (which tools a request gets), `ToolSupport` (what they share), `LookupTools` and `WikiClient` (Wiki, GE prices), `XpCalculator`, `GameDataTools` and `GameData` (the player's own data), `CharacterInfo` (the character note) |
 | Chats | `Chat`, `ChatSaver` (when to load and save), `ChatStore` (what's saved), `ChatFile` (the file) |

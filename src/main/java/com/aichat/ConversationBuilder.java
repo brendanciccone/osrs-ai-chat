@@ -5,8 +5,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * What a chat sends: which of its messages go to the provider and how, and the summary that's sent instead of the
- * oldest ones once a chat gets long. No threads or files here; the plugin calls it on the Swing EDT, where chats live.
+ * What a chat sends: which of its messages go to the provider and how, the summary that's sent instead of the
+ * oldest ones once a chat gets long, and the request for its title. No threads or files here; the plugin calls it on
+ * the Swing EDT, where chats live.
  */
 final class ConversationBuilder
 {
@@ -22,6 +23,16 @@ final class ConversationBuilder
 	static final String SUMMARY_PROMPT = "Summarise this conversation between an Old School RuneScape player and an "
 		+ "assistant so the assistant can carry on without the original messages. Keep facts about the player's account, "
 		+ "goals, decisions, open questions, and anything the player asked to remember. Plain text, at most 250 words.";
+	/** The longest title a chat gets from the model. */
+	static final int TITLE_LENGTH = 18;
+	/** Far more than a title takes, for the same reason: thinking counts too. */
+	static final int TITLE_MAX_TOKENS = 2000;
+	/** A title needs no more of a long first message than this. */
+	static final int TITLE_QUESTION_LENGTH = 2000;
+	static final String TITLE_PROMPT = "Write a title for a chat between an Old School RuneScape player and an assistant, "
+		+ "based on the player's first message. At most " + TITLE_LENGTH + " characters, spaces included: two or three "
+		+ "short words, in the language of the message. Don't answer the message. Reply with only the title: no quotes, no "
+		+ "Markdown, no full stop.";
 
 	private ConversationBuilder()
 	{
@@ -273,5 +284,54 @@ final class ConversationBuilder
 			r = r.substring(0, r.length() - 1);
 		}
 		return "Couldn't summarise the earlier messages (" + r + "), so the whole chat was sent this time.";
+	}
+
+	// ------------------------------------------------------------------
+	// Titles ("Name chats with AI")
+	// ------------------------------------------------------------------
+
+	/** The request for a chat's title: on its own, with nothing but the chat's first message. The same model, no tools. */
+	static ChatApi.Conversation titleConversation(String question, String model)
+	{
+		ChatApi.Conversation c = new ChatApi.Conversation();
+		c.model = model;
+		c.system = TITLE_PROMPT;
+		c.maxTokens = TITLE_MAX_TOKENS;
+		c.turns.add(new ChatApi.Turn(true, "The player's first message:\n\n" + ChatApi.shorten(question, TITLE_QUESTION_LENGTH)));
+		return c;
+	}
+
+	/**
+	 * The title in the model's answer, or null if there's none: its first line, but not an introduction ("Here's a
+	 * title:"), and without the quotes, Markdown or "Title:" some models add. Models count characters badly, so one
+	 * that's longer than {@link #TITLE_LENGTH} is cut, after a whole word where there is one.
+	 */
+	static String title(String answer)
+	{
+		for (String line : answer.split("\\R"))
+		{
+			String t = bare(ChatApi.shorten(line.replaceAll("[\\s\\p{Cc}\\p{Z}]+", " "), 200));
+			if (t.endsWith(":"))
+			{
+				continue;
+			}
+			t = bare(t.replaceFirst("(?i)^title[ *_]*:", ""));
+			if (t.length() > TITLE_LENGTH)
+			{
+				int space = t.lastIndexOf(' ', TITLE_LENGTH);
+				t = bare(t.substring(0, space > 0 ? space : TITLE_LENGTH));
+			}
+			if (!t.isEmpty())
+			{
+				return t;
+			}
+		}
+		return null;
+	}
+
+	/** Without the quotes, Markdown and loose punctuation around it. */
+	private static String bare(String s)
+	{
+		return s.replaceAll("^[ \"'“”‘’«»`*_#-]+|[ \"'“”‘’«»`*_#.,;&-]+$", "");
 	}
 }

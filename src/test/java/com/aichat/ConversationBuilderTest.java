@@ -361,6 +361,54 @@ public class ConversationBuilderTest
 	}
 
 	@Test
+	public void theTitleRequestHasOnlyTheFirstMessage()
+	{
+		ChatApi.Conversation c = ConversationBuilder.titleConversation("How do I get to Zulrah?", "gpt-x");
+		assertEquals("gpt-x", c.model);
+		assertEquals(ConversationBuilder.TITLE_PROMPT, c.system);
+		assertTrue(c.system, c.system.contains("At most 18 characters"));
+		assertEquals(ConversationBuilder.TITLE_MAX_TOKENS, c.maxTokens);
+		assertTrue(c.tools.isEmpty());
+		assertNull(c.toolRunner);
+		assertEquals(1, c.turns.size());
+		assertTrue(c.turns.get(0).user);
+		assertEquals("The player's first message:\n\nHow do I get to Zulrah?", c.turns.get(0).text);
+		// A long paste isn't sent twice in full.
+		assertTrue(ConversationBuilder.titleConversation("a".repeat(50_000), "gpt-x").turns.get(0).text.length() < 2100);
+	}
+
+	@Test
+	public void titlesAreCleanedUpAndNeverTooLong()
+	{
+		assertEquals("Zulrah Guide", ConversationBuilder.title("Zulrah Guide"));
+		assertEquals("Zulrah Guide", ConversationBuilder.title("\n  \"Zulrah\u00A0 Guide.\"\n"));
+		assertEquals("Zulrah Guide", ConversationBuilder.title("**Title:** Zulrah Guide"));
+		assertEquals("Zulrah Guide", ConversationBuilder.title("# “Zulrah Guide”\n\n(12 characters)"));
+		assertEquals("Zulrah Guide", ConversationBuilder.title("Here's a title for the chat:\r\n\r\n**Zulrah Guide**"));
+		assertEquals("Zulrah Guide", ConversationBuilder.title("**Title:**\nZulrah Guide"));
+		assertEquals("Dragon Slayer II?", ConversationBuilder.title("Dragon Slayer II?"));
+
+		assertEquals("exactly 18 stays whole", "Best Slayer Master", ConversationBuilder.title("Best Slayer Master"));
+		assertEquals("Best Slayer Master", ConversationBuilder.title("Best Slayer Master For Me"));
+		assertEquals("cut after a whole word", "Best Money Making", ConversationBuilder.title("Best Money Making Methods"));
+		assertEquals("Zulrah, Vorkath", ConversationBuilder.title("Zulrah, Vorkath, and Hydra"));
+		assertEquals("no word to cut after", "a".repeat(18), ConversationBuilder.title("a".repeat(40)));
+		assertTrue(ConversationBuilder.title("word ".repeat(10_000)).length() <= ConversationBuilder.TITLE_LENGTH);
+
+		assertNull(ConversationBuilder.title(""));
+		assertNull(ConversationBuilder.title(" \n**\n\"\"\n"));
+		assertNull(ConversationBuilder.title("Here's a title:"));
+	}
+
+	@Test
+	public void namingChatsIsOffUntilThePlayerTurnsItOn()
+	{
+		assertFalse(new AiChatConfig()
+		{
+		}.nameChats());
+	}
+
+	@Test
 	public void summaryNotes()
 	{
 		assertEquals("Couldn't summarise the earlier messages (Anthropic is overloaded or having trouble right now. Try again "

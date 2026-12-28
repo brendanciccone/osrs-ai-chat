@@ -851,6 +851,12 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 		}
 
 		@Override
+		public boolean nameChats()
+		{
+			return config.nameChats();
+		}
+
+		@Override
 		public ToolBox tools(RequestRunner.Setup setup, BooleanSupplier wanted, Consumer<String> activity, Runnable started)
 		{
 			return tools.forRequest(setup, wanted, activity, started);
@@ -991,8 +997,8 @@ public class AiChatPlugin extends Plugin implements AiChatPanel.Host
 	{
 		boolean ok = m.role == Chat.Role.ASSISTANT;
 		String who = ok ? m.who : "AI Chat";
-		// An automatic chat name is just the start of the player's question: left out of notifications (they can
-		// outlive the session) and of the game chat (where it was just asked).
+		// An automatic chat name is just the start of the player's question, or a title made from it: left out of
+		// notifications (they can outlive the session) and of the game chat (where it was just asked).
 		String name = chat.namedByPlayer ? chat.name : null;
 		String text = m.text;
 		String where = name != null ? " in \"" + name + "\"" : "";
